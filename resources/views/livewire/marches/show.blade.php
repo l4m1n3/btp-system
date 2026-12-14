@@ -57,7 +57,7 @@
                                     <td class="text-right whitespace-nowrap">
                                         @can('marches.manage')
                                             <x-btn size="sm" variant="ghost" wire:click="modifierDecompte({{ $d->id }})">Modifier</x-btn>
-                                            <x-btn size="sm" variant="ghost" class="text-red-600" wire:click="supprimerDecompte({{ $d->id }})" wire:confirm="Supprimer ce décompte ?">×</x-btn>
+                                            <x-btn size="sm" variant="danger-soft" wire:click="supprimerDecompte({{ $d->id }})" wire:confirm="Supprimer ce décompte ?">×</x-btn>
                                         @endcan
                                     </td>
                                 </tr>

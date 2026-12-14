@@ -8,7 +8,10 @@
         'navy' => 'bg-navy-900 text-white hover:bg-navy-800 focus:ring-navy-700',
         'danger' => 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-500',
         'success' => 'bg-emerald-600 text-white hover:bg-emerald-700 focus:ring-emerald-500',
-        'ghost' => 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus:ring-slate-300',
+        // Actions de ligne : teintées pour rester bien visibles dans les tableaux.
+        'ghost' => 'bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200 hover:bg-brand-100 hover:text-brand-800 focus:ring-brand-400',
+        'danger-soft' => 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-200 hover:bg-red-100 hover:text-red-800 focus:ring-red-400',
+        'success-soft' => 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 hover:bg-emerald-100 hover:text-emerald-800 focus:ring-emerald-400',
     ];
     $classes = $base.' '.($sizes[$size] ?? $sizes['md']).' '.($variants[$variant] ?? $variants['primary']);
 @endphp

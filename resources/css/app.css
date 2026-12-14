@@ -9,15 +9,17 @@
 
 @theme {
     --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
-    --color-navy-950: #071a33;
-    --color-navy-900: #0b2545;
-    --color-navy-800: #163a6b;
-    --color-navy-700: #1f4f8f;
-    --color-brand-50: #fff4ed;
-    --color-brand-100: #ffe5d4;
-    --color-brand-500: #f06a22;
-    --color-brand-600: #e8520a;
-    --color-brand-700: #c04107;
+    /* Charte ESI : bleu, blanc, noir.
+       « navy » = noir bleuté (menu, en-têtes), « brand » = bleu ESI (boutons, liens, accents). */
+    --color-navy-950: #05070b;
+    --color-navy-900: #0a0f1a;
+    --color-navy-800: #151c2b;
+    --color-navy-700: #232d42;
+    --color-brand-50: #eef4ff;
+    --color-brand-100: #dbe7fe;
+    --color-brand-500: #2563eb;
+    --color-brand-600: #1d4ed8;
+    --color-brand-700: #1e40af;
 }
 
 @layer components {

@@ -18,7 +18,7 @@
         </div>
         <div class="overflow-x-auto">
             <table class="table-base">
-                <thead><tr><th>Code</th><th>Désignation</th><th>Type</th><th>Chantier</th><th>État</th><th></th></tr></thead>
+                <thead><tr><th>Code</th><th>Désignation</th><th>Type</th><th>Chantier</th><th>État</th><th class="text-right">Actions</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($materiels as $m)
                         <tr wire:key="mat{{ $m->id }}">
@@ -27,21 +27,26 @@
                             <td>{{ $m->type->label() }}</td>
                             <td>@if($m->chantier)<a href="{{ route('chantiers.show', $m->chantier) }}" wire:navigate class="link">{{ $m->chantier->nom }}</a>@else<span class="text-slate-400">Au parc</span>@endif</td>
                             <td><x-badge :value="$m->etat" /></td>
-                            <td class="text-right whitespace-nowrap">
-                                <x-btn size="sm" variant="ghost" wire:click="voirHistorique({{ $m->id }})">Historique</x-btn>
-                                @can('logistique.manage')
-                                    <div x-data="{ o: false }" class="relative inline-block text-left">
-                                        <x-btn size="sm" variant="secondary" x-on:click="o = !o">Actions ▾</x-btn>
-                                        <div x-show="o" x-cloak x-on:click.outside="o = false" class="absolute right-0 z-10 mt-1 w-48 rounded-lg border border-slate-200 bg-white py-1 text-left text-sm shadow-lg">
-                                            <button class="block w-full px-3 py-1.5 text-left hover:bg-slate-50" wire:click="ouvrirAffectation({{ $m->id }})" x-on:click="o = false">Affecter à un chantier</button>
-                                            @if ($m->chantier_id)<button class="block w-full px-3 py-1.5 text-left hover:bg-slate-50" wire:click="liberer({{ $m->id }})" x-on:click="o = false">Retour au parc</button>@endif
-                                            <button class="block w-full px-3 py-1.5 text-left hover:bg-slate-50" wire:click="ouvrirMaintenance({{ $m->id }})" x-on:click="o = false">Saisir une maintenance</button>
-                                            <button class="block w-full px-3 py-1.5 text-left text-red-600 hover:bg-slate-50" wire:click="changerEtat({{ $m->id }}, 'en_panne')" x-on:click="o = false">Déclarer en panne</button>
-                                            <button class="block w-full px-3 py-1.5 text-left hover:bg-slate-50" wire:click="changerEtat({{ $m->id }}, 'disponible')" x-on:click="o = false">Remettre en service</button>
-                                            <button class="block w-full px-3 py-1.5 text-left hover:bg-slate-50" wire:click="editer({{ $m->id }})" x-on:click="o = false">Modifier la fiche</button>
-                                        </div>
-                                    </div>
-                                @endcan
+                            <td class="min-w-72">
+                                {{-- Actions directement visibles (un menu déroulant serait coupé par le défilement du tableau) --}}
+                                <div class="flex flex-wrap justify-end gap-1.5">
+                                    @can('logistique.manage')
+                                        @if (in_array($m->etat, [\App\Enums\EtatMateriel::EnPanne, \App\Enums\EtatMateriel::HorsService, \App\Enums\EtatMateriel::EnMaintenance]))
+                                            <x-btn size="sm" variant="success-soft" wire:click="changerEtat({{ $m->id }}, 'disponible')">Remettre en service</x-btn>
+                                        @else
+                                            <x-btn size="sm" variant="ghost" wire:click="ouvrirAffectation({{ $m->id }})">{{ $m->chantier_id ? 'Réaffecter' : 'Affecter' }}</x-btn>
+                                        @endif
+                                        @if ($m->chantier_id)
+                                            <x-btn size="sm" variant="ghost" wire:click="liberer({{ $m->id }})" wire:confirm="Retourner {{ $m->code }} au parc ?">Retour au parc</x-btn>
+                                        @endif
+                                        <x-btn size="sm" variant="ghost" wire:click="ouvrirMaintenance({{ $m->id }})">Maintenance</x-btn>
+                                        @if ($m->etat !== \App\Enums\EtatMateriel::EnPanne)
+                                            <x-btn size="sm" variant="danger-soft" wire:click="changerEtat({{ $m->id }}, 'en_panne')" wire:confirm="Déclarer {{ $m->code }} en panne ?">Panne</x-btn>
+                                        @endif
+                                        <x-btn size="sm" variant="ghost" wire:click="editer({{ $m->id }})">Modifier</x-btn>
+                                    @endcan
+                                    <x-btn size="sm" variant="secondary" wire:click="voirHistorique({{ $m->id }})">Historique</x-btn>
+                                </div>
                             </td>
                         </tr>
                     @empty

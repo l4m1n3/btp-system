@@ -10,13 +10,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Chantier extends Model
 {
     use HasFactory;
 
     protected $fillable = [
-        'code', 'nom', 'marche_id', 'chef_chantier_id', 'localisation', 'budget', 'statut',
+        'code', 'nom', 'marche_id', 'chef_chantier_id', 'localisation', 'budget', 'avancement_attachement', 'statut',
         'date_debut', 'date_fin_prevue', 'date_fin_reelle', 'description',
     ];
 
@@ -25,6 +26,7 @@ class Chantier extends Model
         return [
             'statut' => StatutChantier::class,
             'budget' => 'decimal:2',
+            'avancement_attachement' => 'float',
             'date_debut' => 'date',
             'date_fin_prevue' => 'date',
             'date_fin_reelle' => 'date',
@@ -44,6 +46,16 @@ class Chantier extends Model
     public function taches(): HasMany
     {
         return $this->hasMany(Tache::class)->orderBy('ordre')->orderBy('date_debut_prevue');
+    }
+
+    public function devis(): HasOne
+    {
+        return $this->hasOne(Devis::class);
+    }
+
+    public function attachements(): HasMany
+    {
+        return $this->hasMany(Attachement::class)->orderBy('numero');
     }
 
     public function depenses(): HasMany
@@ -83,11 +95,15 @@ class Chantier extends Model
     }
 
     /**
-     * Avancement physique (%) pondéré par le coût prévu des tâches
-     * (moyenne simple si aucun coût n'est renseigné).
+     * Avancement physique (%) :
+     *  - si un attachement a été validé : montant réalisé cumulé / montant du devis ;
+     *  - sinon, pondéré par le coût prévu des tâches (moyenne simple si aucun coût n'est renseigné).
      */
     public function getAvancementAttribute(): float
     {
+        if ($this->avancement_attachement !== null) {
+            return round((float) $this->avancement_attachement, 1);
+        }
         $taches = $this->relationLoaded('taches') ? $this->taches : $this->taches()->get();
         if ($taches->isEmpty()) {
             return $this->statut === StatutChantier::Termine ? 100.0 : 0.0;

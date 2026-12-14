@@ -28,7 +28,7 @@
         <x-stat label="Délais" :value="date_fr($chantier->date_fin_prevue)" :sub="$chantier->estEnRetard() ? 'Délai dépassé' : ($chantier->date_fin_prevue ? 'Fin prévue' : 'Non planifié')" :accent="$chantier->estEnRetard() ? 'red' : 'navy'" />
     </div>
 
-    <x-tabs :active="$onglet" :tabs="['apercu' => 'Aperçu', 'planning' => 'Planning & avancement ('.$chantier->taches->count().')', 'depenses' => 'Dépenses', 'journal' => 'Journal de chantier', 'ressources' => 'Personnel & matériel', 'finances' => 'Situation financière']" />
+    <x-tabs :active="$onglet" :tabs="['apercu' => 'Aperçu', 'planning' => 'Planning & avancement ('.$chantier->taches->count().')', 'devis' => 'Devis & attachements', 'depenses' => 'Dépenses', 'journal' => 'Journal de chantier', 'ressources' => 'Personnel & matériel', 'finances' => 'Situation financière']" />
 
     @if ($onglet === 'apercu')
         <div class="grid gap-6 lg:grid-cols-3">
@@ -93,7 +93,7 @@
                                 <td class="text-right whitespace-nowrap">
                                     @if ($peutSuivre)
                                         <x-btn size="sm" variant="ghost" wire:click="modifierTache({{ $t->id }})">Modifier</x-btn>
-                                        <x-btn size="sm" variant="ghost" class="text-red-600" wire:click="supprimerTache({{ $t->id }})" wire:confirm="Supprimer cette tâche ?">×</x-btn>
+                                        <x-btn size="sm" variant="danger-soft" wire:click="supprimerTache({{ $t->id }})" wire:confirm="Supprimer cette tâche ?">×</x-btn>
                                     @endif
                                 </td>
                             </tr>
@@ -107,6 +107,98 @@
                 </table>
             </div>
         </x-card>
+    @endif
+
+    @if ($onglet === 'devis')
+        @php $q3 = fn ($v) => $v === null ? '' : rtrim(rtrim(number_format((float) $v, 3, ',', ' '), '0'), ','); @endphp
+        @if (! $devis)
+            <x-card>
+                <x-empty message="Aucun devis pour ce chantier. Importez le devis quantitatif et estimatif (DQE) depuis Excel pour suivre l'avancement par attachements." />
+                @can('devis.manage')<div class="flex flex-wrap justify-center gap-2 pb-4"><x-btn variant="secondary" :href="route('chantiers.devis.modele', $chantier)">Télécharger le modèle de devis</x-btn><x-btn :href="route('chantiers.devis.import', $chantier)" wire:navigate>Importer le devis (Excel)</x-btn></div>@endcan
+            </x-card>
+        @else
+            <x-card :title="'Attachements ('.$attachements->count().')'" :padding="false" class="mb-6">
+                <x-slot:actions>
+                    @if ($peutSuivre)
+                        @if ($brouillon)
+                            <x-btn size="sm" :href="route('chantiers.attachement', [$chantier, $brouillon])" wire:navigate>Reprendre le brouillon n°{{ $brouillon->numero }}</x-btn>
+                        @else
+                            <x-btn size="sm" :href="route('chantiers.attachement', $chantier)" wire:navigate>+ Nouvel attachement</x-btn>
+                        @endif
+                    @endif
+                </x-slot:actions>
+                <table class="table-base">
+                    <thead><tr><th>N°</th><th>Date</th><th>Contrôleur</th><th class="text-right">Avancement</th><th class="text-right">Réalisé cumulé HT</th><th class="text-right">Période HT</th><th>Statut</th><th></th></tr></thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse ($attachements as $a)
+                            <tr wire:key="a{{ $a->id }}">
+                                <td class="font-medium">{{ $a->numero }}</td>
+                                <td>{{ date_fr($a->date_attachement) }}</td>
+                                <td>{{ $a->controleur ?: '—' }}</td>
+                                <td class="text-right tabular-nums">{{ $a->avancement !== null ? number_format($a->avancement, 1, ',', ' ').' %' : '—' }}</td>
+                                <td class="text-right tabular-nums">{{ $a->montant_cumule !== null ? fcfa($a->montant_cumule, false) : '—' }}</td>
+                                <td class="text-right tabular-nums">{{ $a->montant_periode !== null ? fcfa($a->montant_periode, false) : '—' }}</td>
+                                <td><x-badge :value="$a->statut" /></td>
+                                <td class="text-right whitespace-nowrap">
+                                    <a href="{{ route('chantiers.attachement', [$chantier, $a]) }}" wire:navigate class="link text-xs">Ouvrir</a>
+                                    <a href="{{ route('pdf.attachement', [$chantier, $a]) }}" target="_blank" class="link ml-2 text-xs">PDF</a>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="8"><x-empty message="Aucun attachement. Créez le premier lors de la visite du contrôleur : il reprend tous les postes du devis." /></td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </x-card>
+
+            <x-card :title="'Devis — '.\Illuminate\Support\Str::limit($devis->intitule ?? $chantier->nom, 110)" :padding="false">
+                <x-slot:actions>
+                    @can('devis.manage')
+                        @if ($attachements->isEmpty())
+                            <x-btn size="sm" variant="danger-soft" wire:click="supprimerDevis" wire:confirm="Supprimer le devis de ce chantier ?">Supprimer</x-btn>
+                            <x-btn size="sm" variant="secondary" :href="route('chantiers.devis.import', $chantier)" wire:navigate>Remplacer (import)</x-btn>
+                        @endif
+                    @endcan
+                </x-slot:actions>
+                @if ($devis->fichier_source || $devisVerrouille)
+                    <p class="border-b border-slate-100 px-5 py-2 text-xs text-slate-500">
+                        @if ($devis->fichier_source)Importé depuis « {{ $devis->fichier_source }} » le {{ $devis->created_at->format('d/m/Y') }}.@endif
+                        @if ($devisVerrouille) Colonnes « réalisé » : attachement n°{{ $dernierValide->numero }} du {{ date_fr($dernierValide->date_attachement) }}. Le devis est figé depuis la validation d'un attachement.@endif
+                    </p>
+                @endif
+                <div class="max-h-[70vh] overflow-auto">
+                    <table class="table-base text-sm">
+                        <thead class="sticky top-0 z-10 bg-white"><tr><th>N°</th><th class="min-w-72">Désignation</th><th>U</th><th class="text-right">Qté</th><th class="text-right">PU</th><th class="text-right">Montant HT</th><th class="text-right">Qté réalisée</th><th class="text-right">Réalisé HT</th><th class="text-right">%</th>@can('devis.manage')@unless ($devisVerrouille)<th></th>@endunless @endcan</tr></thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @foreach ($devis->lignes as $l)
+                                @php $c = $calcul->ligne($l->id); $pad = 'padding-left: '.(($l->niveau - 1) * 0.75 + 1).'rem'; @endphp
+                                <tr wire:key="dl{{ $l->id }}" @class(['bg-slate-50 font-semibold text-slate-800' => ! $l->estPoste()])>
+                                    <td class="whitespace-nowrap {{ $l->estPoste() ? 'text-slate-500' : '' }}">{{ $l->numero }}</td>
+                                    <td style="{{ $pad }}" title="{{ $l->description }}">{{ $l->estPoste() ? \Illuminate\Support\Str::limit($l->designation, 130) : $l->designation }}</td>
+                                    <td>{{ $l->unite }}</td>
+                                    <td class="text-right tabular-nums">{{ $l->estPoste() ? ($l->estPm() ? 'PM' : $q3($l->quantite)) : '' }}</td>
+                                    <td class="text-right tabular-nums">{{ $l->estPoste() ? ($l->prix_unitaire !== null ? fcfa($l->prix_unitaire, false) : '—') : '' }}</td>
+                                    <td class="text-right tabular-nums">{{ $l->estPoste() || $c['prevu'] > 0 ? fcfa($c['prevu'], false) : '' }}</td>
+                                    <td class="text-right tabular-nums">{{ $l->estPoste() && $c['qte'] ? $q3($c['qte']) : '' }}</td>
+                                    <td class="text-right tabular-nums">{{ $c['realise'] ? fcfa($c['realise'], false) : '' }}</td>
+                                    <td class="text-right text-xs tabular-nums">{{ $c['pct'] !== null && $c['realise'] ? number_format($c['pct'], 1, ',', ' ').' %' : '' }}</td>
+                                    @can('devis.manage')@unless ($devisVerrouille)<td class="text-right"><button type="button" wire:click="modifierLigne({{ $l->id }})" class="link text-xs font-normal">Corriger</button></td>@endunless @endcan
+                                </tr>
+                            @endforeach
+                        </tbody>
+                        <tfoot class="sticky bottom-0 bg-slate-100 text-sm font-semibold">
+                            @php $tva = round($calcul->totalPrevu * (float) $devis->taux_tva / 100, 0); @endphp
+                            <tr><td></td><td class="px-4 py-1.5">Total HT</td><td colspan="3"></td><td class="px-4 py-1.5 text-right tabular-nums">{{ fcfa($calcul->totalPrevu, false) }}</td><td></td><td class="px-4 py-1.5 text-right tabular-nums">{{ fcfa($calcul->totalRealise, false) }}</td><td class="px-4 py-1.5 text-right tabular-nums">{{ number_format($calcul->avancement(), 1, ',', ' ') }} %</td>@can('devis.manage')@unless ($devisVerrouille)<td></td>@endunless @endcan</tr>
+                            <tr class="font-normal"><td></td><td class="px-4 py-1.5">TVA {{ rtrim(rtrim(number_format($devis->taux_tva, 2, ',', ''), '0'), ',') }} %</td><td colspan="3"></td><td class="px-4 py-1.5 text-right tabular-nums">{{ fcfa($tva, false) }}</td><td colspan="3"></td>@can('devis.manage')@unless ($devisVerrouille)<td></td>@endunless @endcan</tr>
+                            <tr><td></td><td class="px-4 py-1.5">Total TTC</td><td colspan="3"></td><td class="px-4 py-1.5 text-right tabular-nums">{{ fcfa($calcul->totalPrevu + $tva, false) }}</td><td colspan="3"></td>@can('devis.manage')@unless ($devisVerrouille)<td></td>@endunless @endcan</tr>
+                        </tfoot>
+                    </table>
+                </div>
+                @if ($devis->total_fichier !== null && abs((float) $devis->total_fichier - $calcul->totalPrevu) > 1)
+                    <p class="border-t border-slate-100 px-5 py-2 text-xs text-amber-700">⚠ Le total HT du fichier importé était de {{ fcfa($devis->total_fichier) }} : écart de {{ fcfa($calcul->totalPrevu - (float) $devis->total_fichier) }} avec le total recalculé.</p>
+                @endif
+            </x-card>
+        @endif
     @endif
 
     @if ($onglet === 'depenses')
@@ -236,6 +328,21 @@
         <x-slot:footer>
             <x-btn variant="secondary" x-on:click="show = false">Annuler</x-btn>
             <x-btn type="submit" form="form-tache">Enregistrer</x-btn>
+        </x-slot:footer>
+    </x-modal>
+    <x-modal wire:model="modalLigne" title="Corriger une ligne du devis">
+        <form wire:submit="enregistrerLigne" id="form-ligne" class="grid gap-4 sm:grid-cols-4">
+            <x-field label="N°" name="ligne.numero"><input wire:model="ligne.numero" class="form-input"></x-field>
+            <x-field label="Désignation" name="ligne.designation" required class="sm:col-span-3"><textarea wire:model="ligne.designation" rows="2" class="form-input"></textarea></x-field>
+            @if ($ligne['poste'] ?? false)
+                <x-field label="Unité" name="ligne.unite"><input wire:model="ligne.unite" class="form-input"></x-field>
+                <x-field label="Quantité" name="ligne.quantite" hint="Vide = PM"><input type="number" step="any" wire:model="ligne.quantite" class="form-input"></x-field>
+                <x-field label="Prix unitaire (FCFA)" name="ligne.prix_unitaire" class="sm:col-span-2"><input type="number" step="any" wire:model="ligne.prix_unitaire" class="form-input"></x-field>
+            @endif
+        </form>
+        <x-slot:footer>
+            <x-btn variant="secondary" x-on:click="show = false">Annuler</x-btn>
+            <x-btn type="submit" form="form-ligne">Enregistrer</x-btn>
         </x-slot:footer>
     </x-modal>
 </div>

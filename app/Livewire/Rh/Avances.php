@@ -5,7 +5,8 @@ namespace App\Livewire\Rh;
 use App\Livewire\Concerns\Notifie;
 use App\Models\Avance;
 use App\Models\Employe;
-use App\Models\PeriodePaie;
+use App\Services\RhService;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -36,23 +37,21 @@ class Avances extends Component
         $this->modal = true;
     }
 
-    public function enregistrer(): void
+    public function enregistrer(RhService $rh): void
     {
         $this->authorize('rh.manage');
-        $data = $this->validate([
-            'form.employe_id' => 'required|exists:employes,id',
-            'form.date_avance' => 'required|date|before_or_equal:today',
-            'form.montant' => 'required|numeric|min:1',
-            'form.motif' => 'nullable|string|max:255',
-            'form.periode_retenue' => ['required', 'date_format:Y-m'],
-        ], [], ['form.employe_id' => 'employé', 'form.periode_retenue' => 'mois de retenue'])['form'];
+        $regles = collect(RhService::reglesAvance())->mapWithKeys(fn ($r, $k) => ["form.$k" => $r])->all();
+        $data = $this->validate($regles, [], ['form.employe_id' => 'employé', 'form.periode_retenue' => 'mois de retenue'])['form'];
 
-        if (PeriodePaie::where('mois', $data['periode_retenue'])->where('statut', 'cloturee')->exists()) {
-            $this->addError('form.periode_retenue', 'La paie de ce mois est clôturée : choisissez un mois suivant.');
+        try {
+            $rh->enregistrerAvance($data);
+        } catch (ValidationException $e) {
+            foreach ($e->errors() as $champ => $messages) {
+                $this->addError('form.'.$champ, $messages[0]);
+            }
 
             return;
         }
-        Avance::create([...$data, 'motif' => $data['motif'] ?: null]);
         $this->modal = false;
         $this->succes('Avance enregistrée. Elle sera retenue sur la paie de '.$data['periode_retenue'].'.');
     }

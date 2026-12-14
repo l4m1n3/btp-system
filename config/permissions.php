@@ -17,7 +17,9 @@ return [
 
     'chantiers.view' => ['direction', 'comptable', 'chef_chantier', 'logistique'],
     'chantiers.manage' => ['direction'],
-    'chantiers.suivi' => ['direction', 'chef_chantier'],   // planning, avancement, journal
+    'chantiers.suivi' => ['direction', 'chef_chantier'],   // planning, avancement, journal, saisie des attachements
+    'devis.manage' => ['direction'],                       // importer / corriger le devis d'un chantier
+    'attachements.valider' => ['direction'],               // valider (figer) un attachement
 
     'depenses.view' => ['direction', 'comptable', 'chef_chantier'],
     'depenses.create' => ['direction', 'comptable', 'chef_chantier', 'logistique'],

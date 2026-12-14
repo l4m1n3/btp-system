@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0a0f1a">
+    <title>Hors connexion</title>
+    <style>
+        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0a0f1a; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #0f172a; padding: 16px; box-sizing: border-box; }
+        .carte { background: #fff; border-radius: 14px; max-width: 380px; width: 100%; padding: 28px 24px; text-align: center; box-shadow: 0 20px 40px rgba(0,0,0,.35); }
+        .logo { display: inline-flex; width: 48px; height: 48px; border-radius: 12px; background: #1d4ed8; color: #fff; font-weight: 900; align-items: center; justify-content: center; }
+        h1 { font-size: 18px; margin: 16px 0 6px; }
+        p { color: #475569; font-size: 14px; line-height: 1.5; margin: 0 0 18px; }
+        a, button { display: block; width: 100%; box-sizing: border-box; padding: 11px; border-radius: 9px; font-size: 14px; font-weight: 600; text-decoration: none; border: 0; cursor: pointer; margin-top: 8px; }
+        .principal { background: #1d4ed8; color: #fff; }
+        .secondaire { background: #f1f5f9; color: #0f172a; }
+    </style>
+</head>
+<body>
+<div class="carte">
+    <span class="logo">BTP</span>
+    <h1>Vous êtes hors connexion</h1>
+    <p>Cette page n'a pas encore été consultée sur cet appareil. Vos saisies restent possibles dans <strong>Saisie hors-ligne</strong> : elles seront envoyées automatiquement au retour du réseau.</p>
+    <a class="principal" href="/terrain">Ouvrir la saisie hors-ligne</a>
+    <button class="secondaire" onclick="location.reload()">Réessayer</button>
+</div>
+<script>window.addEventListener('online', () => location.reload());</script>
+</body>
+</html>

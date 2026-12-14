@@ -6,7 +6,9 @@ use App\Enums\StatutDepense;
 use App\Enums\StatutTache;
 use App\Livewire\Concerns\Notifie;
 use App\Models\Chantier;
+use App\Models\DevisLigne;
 use App\Models\Tache;
+use App\Services\Devis\CalculDevis;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Url;
@@ -30,6 +32,13 @@ class Show extends Component
 
     /** @var array<int,int> avancements saisis en ligne : tache_id => % */
     public array $avancements = [];
+
+    // Devis : correction d'une ligne
+    public bool $modalLigne = false;
+
+    public ?int $ligneId = null;
+
+    public array $ligne = [];
 
     public function mount(Chantier $chantier): void
     {
@@ -113,6 +122,64 @@ class Show extends Component
         $this->succes('Avancement mis à jour.');
     }
 
+    public function modifierLigne(DevisLigne $ligne): void
+    {
+        $this->authorize('devis.manage');
+        $devis = $this->chantier->devis;
+        abort_unless($devis && $ligne->devis_id === $devis->id, 404);
+        if ($devis->estVerrouille()) {
+            $this->erreur('Un attachement a été validé : le devis ne peut plus être modifié.');
+
+            return;
+        }
+        $this->resetValidation();
+        $this->ligneId = $ligne->id;
+        $this->ligne = [
+            'numero' => (string) $ligne->numero, 'designation' => $ligne->designation, 'unite' => (string) $ligne->unite,
+            'quantite' => $ligne->quantite === null ? '' : rtrim(rtrim((string) $ligne->quantite, '0'), '.'),
+            'prix_unitaire' => $ligne->prix_unitaire === null ? '' : rtrim(rtrim((string) $ligne->prix_unitaire, '0'), '.'),
+            'poste' => $ligne->estPoste(),
+        ];
+        $this->modalLigne = true;
+    }
+
+    public function enregistrerLigne(): void
+    {
+        $this->authorize('devis.manage');
+        $ligne = $this->chantier->devis?->lignes()->findOrFail($this->ligneId);
+        abort_if($this->chantier->devis->estVerrouille(), 403);
+        $data = $this->validate([
+            'ligne.numero' => 'nullable|string|max:30',
+            'ligne.designation' => 'required|string|max:5000',
+            'ligne.unite' => 'nullable|string|max:20',
+            'ligne.quantite' => 'nullable|numeric|min:0',
+            'ligne.prix_unitaire' => 'nullable|numeric|min:0',
+        ], [], ['ligne.quantite' => 'quantité', 'ligne.prix_unitaire' => 'prix unitaire', 'ligne.designation' => 'désignation'])['ligne'];
+        $maj = ['numero' => $data['numero'] ?: null, 'designation' => $data['designation']];
+        if ($ligne->estPoste()) {
+            $maj += [
+                'unite' => $data['unite'] ?: null,
+                'quantite' => CalculDevis::nombre($data['quantite'] ?? null),
+                'prix_unitaire' => CalculDevis::nombre($data['prix_unitaire'] ?? null),
+            ];
+        }
+        $ligne->update($maj);
+        $this->modalLigne = false;
+        $this->succes('Ligne du devis modifiée.');
+    }
+
+    public function supprimerDevis(): void
+    {
+        $this->authorize('devis.manage');
+        if ($this->chantier->attachements()->exists()) {
+            $this->erreur('Supprimez d\'abord les attachements de ce chantier.');
+
+            return;
+        }
+        $this->chantier->devis()->delete();
+        $this->succes('Devis supprimé.');
+    }
+
     public function render()
     {
         $c = $this->chantier->load(['marche.client', 'chef', 'taches']);
@@ -135,6 +202,19 @@ class Show extends Component
         }
         if ($this->onglet === 'depenses') {
             $data['depenses'] = $c->depenses()->with(['categorie', 'tache', 'fournisseur'])->latest('date_depense')->latest('id')->limit(200)->get();
+        }
+        if ($this->onglet === 'devis') {
+            $devis = $c->devis()->with('lignes')->first();
+            $attachements = $c->attachements()->with('validePar')->get();
+            $dernier = $attachements->filter->estValide()->sortByDesc('numero')->first();
+            $data += [
+                'devis' => $devis,
+                'attachements' => $attachements,
+                'dernierValide' => $dernier,
+                'calcul' => $devis?->calculer($dernier?->quantites() ?? []),
+                'devisVerrouille' => $dernier !== null,
+                'brouillon' => $attachements->first(fn ($a) => ! $a->estValide()),
+            ];
         }
         if ($this->onglet === 'journal') {
             $data['rapports'] = $c->rapports()->with(['auteur', 'lignes'])->limit(60)->get();

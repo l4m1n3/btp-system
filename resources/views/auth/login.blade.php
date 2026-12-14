@@ -4,7 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Connexion · {{ config('btp.entreprise.nom') }}</title>
+    @include('partials.pwa-head')
     @vite(['resources/css/app.css'])
+    <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}));</script>
 </head>
 <body class="flex min-h-full items-center justify-center bg-navy-900 px-4 font-sans antialiased">
     <div class="w-full max-w-sm">

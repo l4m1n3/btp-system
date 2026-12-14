@@ -4,7 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="btp-user" content="{{ auth()->id() }}">
+    @include('partials.pwa-head')
     <title>{{ isset($title) ? $title.' · ' : '' }}{{ config('btp.entreprise.nom') }}</title>
+    <script src="/pwa/offline-core.js?v={{ \App\Http\Controllers\PwaController::version() }}"></script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
@@ -14,6 +17,9 @@
         ['Pilotage', [
             ['Tableau de bord', 'dashboard', 'home', 'dashboard.view', 'dashboard'],
             ['Rapports', 'rapports.index', 'chart', 'rapports.view', 'rapports.*'],
+        ]],
+        ['Hors connexion', [
+            ['Saisie hors-ligne', 'terrain', 'clipboard', null, 'terrain'],   // tous les profils
         ]],
         ['Activité', [
             ['Marchés', 'marches.index', 'document', 'marches.view', 'marches.*'],
@@ -40,6 +46,13 @@
         ]],
     ];
 @endphp
+@php
+    // Pages du menu accessibles à cet utilisateur : gardées en cache pour être consultées sans connexion.
+    $pagesHorsLigne = collect($nav)->flatMap(fn ($g) => $g[1])
+        ->filter(fn ($l) => $l[3] === null || Gate::any((array) $l[3]))
+        ->map(fn ($l) => parse_url(route($l[1]), PHP_URL_PATH) ?: '/')->unique()->values();
+@endphp
+<template id="btp-pages" data-urls="{{ $pagesHorsLigne->implode(',') }}"></template>
 <div x-data="{ menu: false }" class="min-h-full">
     {{-- Barre latérale --}}
     <div x-show="menu" x-cloak class="fixed inset-0 z-30 bg-slate-900/40 lg:hidden" x-on:click="menu = false"></div>
@@ -54,7 +67,7 @@
         </a>
         <nav class="flex-1 space-y-5 overflow-y-auto px-3 py-4">
             @foreach ($nav as [$groupe, $liens])
-                @php $visibles = collect($liens)->filter(fn ($l) => Gate::allows($l[3])); @endphp
+                @php $visibles = collect($liens)->filter(fn ($l) => $l[3] === null || Gate::any((array) $l[3])); @endphp
                 @if ($visibles->isNotEmpty())
                     <div>
                         <p class="px-2 pb-1.5 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">{{ $groupe }}</p>
@@ -81,7 +94,7 @@
                     <span class="block text-xs text-slate-400">{{ auth()->user()->role?->label() }}</span>
                 </span>
             </a>
-            <form method="POST" action="{{ route('logout') }}" class="mt-1">
+            <form method="POST" action="{{ route('logout') }}" class="mt-1" data-deconnexion>
                 @csrf
                 <button class="w-full rounded-lg px-2 py-1.5 text-left text-xs text-slate-400 hover:bg-white/5 hover:text-white">Se déconnecter</button>
             </form>
@@ -96,12 +109,18 @@
             </button>
             <span class="text-sm font-semibold">{{ config('btp.entreprise.nom') }}</span>
         </header>
+        @include('partials.etat-reseau')
         <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
             {{ $slot }}
         </main>
     </div>
 </div>
 <x-flash />
+{{-- Messages de la synchronisation hors-ligne --}}
+<div x-data x-show="$store.reseau.message" x-cloak x-transition
+     class="fixed inset-x-4 bottom-4 z-[70] mx-auto max-w-sm rounded-lg px-4 py-3 text-sm text-white shadow-lg sm:right-4 sm:left-auto"
+     :class="$store.reseau.message?.genre === 'erreur' ? 'bg-red-600' : ($store.reseau.message?.genre === 'ok' ? 'bg-emerald-600' : 'bg-navy-800')"
+     x-text="$store.reseau.message?.texte"></div>
 @livewireScripts
 </body>
 </html>

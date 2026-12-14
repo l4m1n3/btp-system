@@ -32,11 +32,11 @@
                             @if ($d->statut === \App\Enums\StatutDepense::EnAttente)
                                 @can('depenses.valider')
                                     <x-btn size="sm" variant="success" wire:click="valider({{ $d->id }})">Valider</x-btn>
-                                    <x-btn size="sm" variant="ghost" class="text-red-600" wire:click="demanderRejet({{ $d->id }})">Rejeter</x-btn>
+                                    <x-btn size="sm" variant="danger-soft" wire:click="demanderRejet({{ $d->id }})">Rejeter</x-btn>
                                 @endcan
                                 @if ($d->estModifiable() && ($d->saisi_par === auth()->id() || Gate::allows('depenses.valider')))
                                     <x-btn size="sm" variant="ghost" wire:click="modifier({{ $d->id }})">Modifier</x-btn>
-                                    <x-btn size="sm" variant="ghost" class="text-red-600" wire:click="supprimer({{ $d->id }})" wire:confirm="Supprimer cette dépense ?">×</x-btn>
+                                    <x-btn size="sm" variant="danger-soft" wire:click="supprimer({{ $d->id }})" wire:confirm="Supprimer cette dépense ?">×</x-btn>
                                 @endif
                             @endif
                         @endif

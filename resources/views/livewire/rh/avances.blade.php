@@ -19,7 +19,7 @@
                             <td>{{ $a->periode_retenue }}</td>
                             <td class="text-right tabular-nums">{{ fcfa($a->montant) }}</td>
                             <td>@if($a->bulletin_id)<x-badge color="green">Retenue</x-badge>@else<x-badge color="amber">À retenir</x-badge>@endif</td>
-                            <td class="text-right">@can('rh.manage')@unless($a->bulletin_id)<x-btn size="sm" variant="ghost" class="text-red-600" wire:click="supprimer({{ $a->id }})" wire:confirm="Supprimer cette avance ?">×</x-btn>@endunless @endcan</td>
+                            <td class="text-right">@can('rh.manage')@unless($a->bulletin_id)<x-btn size="sm" variant="danger-soft" wire:click="supprimer({{ $a->id }})" wire:confirm="Supprimer cette avance ?">×</x-btn>@endunless @endcan</td>
                         </tr>
                     @empty
                         <tr><td colspan="7"><x-empty /></td></tr>

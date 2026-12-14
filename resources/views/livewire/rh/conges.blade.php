@@ -31,9 +31,9 @@
                                 @can('rh.manage')
                                     @if ($c->statut === \App\Enums\StatutConge::Demande)
                                         <x-btn size="sm" variant="success" wire:click="traiter({{ $c->id }}, 'approuve')">Approuver</x-btn>
-                                        <x-btn size="sm" variant="ghost" class="text-red-600" wire:click="traiter({{ $c->id }}, 'refuse')">Refuser</x-btn>
+                                        <x-btn size="sm" variant="danger-soft" wire:click="traiter({{ $c->id }}, 'refuse')">Refuser</x-btn>
                                     @endif
-                                    <x-btn size="sm" variant="ghost" class="text-red-600" wire:click="supprimer({{ $c->id }})" wire:confirm="Supprimer ?">×</x-btn>
+                                    <x-btn size="sm" variant="danger-soft" wire:click="supprimer({{ $c->id }})" wire:confirm="Supprimer ?">×</x-btn>
                                 @endcan
                             </td>
                         </tr>

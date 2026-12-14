@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Exports\DepensesExport;
+use App\Models\Attachement;
 use App\Models\Bulletin;
 use App\Models\Chantier;
 use App\Models\Depense;
 use App\Models\PeriodePaie;
+use App\Services\Devis\ModeleDevis;
 use App\Support\FiltreDepenses;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -14,6 +16,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
 
 /**
  * Documents générés : PDF (bulletins, journal de paie, situation de chantier, état des dépenses),
@@ -50,6 +53,20 @@ class DocumentController extends Controller
             ->stream('situation-'.Str::slug($chantier->code).'-'.now()->format('Y-m-d').'.pdf');
     }
 
+    public function attachement(Chantier $chantier, Attachement $attachement)
+    {
+        $this->authorize('chantier.voir', $chantier);
+        abort_unless($attachement->chantier_id === $chantier->id, 404);
+        $chantier->load(['marche.client', 'devis.lignes']);
+        abort_unless($chantier->devis, 404);
+        $precedent = $attachement->precedent();
+        $calcul = $chantier->devis->calculer($attachement->quantites(), $precedent?->quantites() ?? []);
+
+        return Pdf::loadView('pdf.attachement', compact('chantier', 'attachement', 'precedent', 'calcul'))
+            ->setPaper('a4', 'landscape')
+            ->stream('attachement-'.$attachement->numero.'-'.Str::slug($chantier->code).'.pdf');
+    }
+
     public function depenses(Request $request)
     {
         $this->authorize('rapports.view');
@@ -72,5 +89,20 @@ class DocumentController extends Controller
         abort_unless(Gate::any(['depenses.view', 'depenses.create']), 403);
 
         return Storage::disk('local')->response($depense->justificatif);
+    }
+
+    /** Modèle Excel de devis (DQE) à remplir, puis à importer sur le chantier. */
+    public function modeleDevis(Chantier $chantier, ModeleDevis $modele)
+    {
+        $this->authorize('chantier.voir', $chantier);
+        $this->authorize('devis.manage');
+        $classeur = $modele->generer($chantier);
+
+        return response()->streamDownload(function () use ($classeur) {
+            (new XlsxWriter($classeur))->save('php://output');
+            $classeur->disconnectWorksheets();
+        }, 'modele-devis-'.Str::slug($chantier->code).'.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 }

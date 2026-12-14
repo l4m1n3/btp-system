@@ -3,17 +3,12 @@
 namespace App\Livewire\Logistique;
 
 use App\Enums\EtatMateriel;
-use App\Enums\PorteeDepense;
-use App\Enums\StatutDepense;
 use App\Enums\TypeMateriel;
 use App\Livewire\Concerns\Notifie;
-use App\Models\CategorieDepense;
 use App\Models\Chantier;
-use App\Models\Depense;
 use App\Models\Materiel;
-use App\Services\DepenseService;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
+use App\Services\MaterielService;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -107,24 +102,20 @@ class Materiels extends Component
         $this->modalAffectation = true;
     }
 
-    public function affecter(): void
+    public function affecter(MaterielService $service): void
     {
         $this->authorize('logistique.manage');
         $this->validate([
             'affectation.chantier_id' => 'required|exists:chantiers,id',
             'affectation.date_debut' => 'required|date',
         ], [], ['affectation.chantier_id' => 'chantier']);
-        $materiel = Materiel::findOrFail($this->materielId);
-        if (in_array($materiel->etat, [EtatMateriel::EnPanne, EtatMateriel::HorsService, EtatMateriel::EnMaintenance])) {
-            $this->addError('affectation.chantier_id', 'Ce matériel n\'est pas en état d\'être affecté ('.$materiel->etat->label().').');
+        try {
+            $service->affecter(Materiel::findOrFail($this->materielId), (int) $this->affectation['chantier_id'], $this->affectation['date_debut']);
+        } catch (ValidationException $e) {
+            $this->addError('affectation.chantier_id', $e->validator->errors()->first());
 
             return;
         }
-        DB::transaction(function () use ($materiel) {
-            $this->cloturerAffectation($materiel, $this->affectation['date_debut']);
-            $materiel->affectations()->create($this->affectation);
-            $materiel->update(['chantier_id' => $this->affectation['chantier_id'], 'etat' => EtatMateriel::Affecte]);
-        });
         $this->modalAffectation = false;
         $this->succes('Matériel affecté au chantier.');
     }
@@ -132,21 +123,14 @@ class Materiels extends Component
     public function liberer(Materiel $materiel): void
     {
         $this->authorize('logistique.manage');
-        DB::transaction(function () use ($materiel) {
-            $this->cloturerAffectation($materiel, now()->toDateString());
-            $materiel->update(['chantier_id' => null, 'etat' => $materiel->etat === EtatMateriel::Affecte ? EtatMateriel::Disponible : $materiel->etat]);
-        });
+        app(MaterielService::class)->liberer($materiel);
         $this->succes('Matériel retourné au parc.');
     }
 
     public function changerEtat(Materiel $materiel, string $etat): void
     {
         $this->authorize('logistique.manage');
-        $etat = EtatMateriel::from($etat);
-        if ($etat === EtatMateriel::Disponible && $materiel->chantier_id) {
-            $etat = EtatMateriel::Affecte; // réparé et toujours sur le chantier
-        }
-        $materiel->update(['etat' => $etat]);
+        $etat = app(MaterielService::class)->changerEtat($materiel, EtatMateriel::from($etat));
         $this->succes('État mis à jour : '.$etat->label().'.');
     }
 
@@ -159,42 +143,12 @@ class Materiels extends Component
         $this->modalMaintenance = true;
     }
 
-    public function enregistrerMaintenance(DepenseService $depenses): void
+    public function enregistrerMaintenance(MaterielService $service): void
     {
         $this->authorize('logistique.manage');
-        $data = $this->validate([
-            'maintenance.date_maintenance' => 'required|date|before_or_equal:today',
-            'maintenance.type' => 'required|in:preventive,corrective',
-            'maintenance.description' => 'required|string|max:255',
-            'maintenance.cout' => 'required|numeric|min:0',
-            'maintenance.etat_apres' => ['nullable', Rule::enum(EtatMateriel::class)],
-            'maintenance.creer_depense' => 'boolean',
-        ])['maintenance'];
-        $materiel = Materiel::findOrFail($this->materielId);
-
-        DB::transaction(function () use ($data, $materiel, $depenses) {
-            $depenseId = null;
-            // Le coût de l'entretien est enregistré comme dépense (soumise à validation),
-            // imputée au chantier si l'engin y est affecté, sinon en frais généraux.
-            if ($data['creer_depense'] && (float) $data['cout'] > 0) {
-                $portee = $materiel->chantier_id ? PorteeDepense::Chantier : PorteeDepense::Interne;
-                $categorie = CategorieDepense::firstOrCreate(['nom' => 'Entretien et réparation matériel', 'portee' => $portee->value]);
-                $depense = Depense::create([
-                    'portee' => $portee, 'chantier_id' => $materiel->chantier_id, 'categorie_id' => $categorie->id,
-                    'date_depense' => $data['date_maintenance'], 'libelle' => 'Maintenance '.$materiel->code.' : '.$data['description'],
-                    'montant' => $data['cout'], 'mode_paiement' => 'especes', 'statut' => StatutDepense::EnAttente,
-                    'saisi_par' => auth()->id(),
-                ]);
-                if (Gate::allows('depenses.valider')) {
-                    $depenses->valider($depense, auth()->user());
-                }
-                $depenseId = $depense->id;
-            }
-            $materiel->maintenances()->create([...collect($data)->only(['date_maintenance', 'type', 'description', 'cout'])->all(), 'depense_id' => $depenseId]);
-            if ($data['etat_apres']) {
-                $this->changerEtat($materiel, $data['etat_apres']);
-            }
-        });
+        $regles = collect(MaterielService::reglesMaintenance())->mapWithKeys(fn ($r, $k) => ["maintenance.$k" => $r])->all();
+        $data = $this->validate($regles)['maintenance'];
+        $service->maintenance(Materiel::findOrFail($this->materielId), $data, auth()->user());
         $this->modalMaintenance = false;
         $this->succes('Maintenance enregistrée.');
     }
@@ -203,11 +157,6 @@ class Materiels extends Component
     {
         $this->materielId = $id;
         $this->modalHistorique = true;
-    }
-
-    private function cloturerAffectation(Materiel $materiel, string $date): void
-    {
-        $materiel->affectations()->whereNull('date_fin')->update(['date_fin' => $date]);
     }
 
     public function render()

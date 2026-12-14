@@ -15,12 +15,12 @@
         <button wire:click="$toggle('alerte')" class="text-left"><x-stat label="Sous le seuil minimum" :value="$nbAlertes" :sub="$alerte ? 'Filtre actif — cliquer pour tout afficher' : 'Cliquer pour filtrer'" :accent="$nbAlertes ? 'red' : 'green'" /></button>
     </div>
 
-    <div class="grid gap-6 xl:grid-cols-3">
-        <x-card :padding="false" class="xl:col-span-2">
+    <div class="space-y-6">
+        <x-card :padding="false">
             <div class="border-b border-slate-100 p-3"><input type="search" wire:model.live.debounce.300ms="recherche" placeholder="Rechercher un article…" class="form-input max-w-xs"></div>
             <div class="overflow-x-auto">
                 <table class="table-base">
-                    <thead><tr><th>Article</th><th class="text-right">Stock</th><th class="text-right">Minimum</th><th class="text-right">Coût moyen</th><th class="text-right">Valeur</th><th></th></tr></thead>
+                    <thead><tr><th>Article</th><th class="text-right">Stock</th><th class="text-right">Minimum</th><th class="text-right">Coût moyen</th><th class="text-right">Valeur</th><th class="text-right">Actions</th></tr></thead>
                     <tbody class="divide-y divide-slate-100">
                         @forelse ($articles as $a)
                             @php $bas = (float) $a->stock_minimum > 0 && (float) $a->stock_actuel <= (float) $a->stock_minimum; @endphp
@@ -30,7 +30,7 @@
                                 <td class="text-right text-slate-500 tabular-nums">{{ rtrim(rtrim(number_format($a->stock_minimum, 2, ',', ' '), '0'), ',') }}</td>
                                 <td class="text-right tabular-nums">{{ fcfa($a->cout_moyen, false) }}</td>
                                 <td class="text-right tabular-nums">{{ fcfa($a->valeurStock(), false) }}</td>
-                                <td class="text-right whitespace-nowrap">
+                                <td class="text-right whitespace-nowrap space-x-1">
                                     @if (Gate::any(['logistique.manage', 'stock.sortie']))<x-btn size="sm" variant="ghost" wire:click="nouveauMouvement('sortie', {{ $a->id }})">Sortie</x-btn>@endif
                                     @can('logistique.manage')
                                         <x-btn size="sm" variant="ghost" wire:click="nouveauMouvement('entree', {{ $a->id }})">Entrée</x-btn>
@@ -49,16 +49,26 @@
         </x-card>
 
         <x-card title="Derniers mouvements" :padding="false">
-            <ul class="divide-y divide-slate-100 text-sm">
-                @forelse ($derniers as $m)
-                    <li class="px-4 py-2.5">
-                        <div class="flex items-center justify-between gap-2"><span class="font-medium">{{ $m->article->designation }}</span><x-badge :value="$m->type" /></div>
-                        <div class="text-xs text-slate-500">{{ date_fr($m->date_mouvement) }} · {{ $m->quantite > 0 && $m->type !== \App\Enums\TypeMouvement::Ajustement ? '' : '' }}{{ rtrim(rtrim(number_format($m->quantite, 2, ',', ' '), '0'), ',') }} {{ $m->article->unite }}{{ $m->chantier ? ' → '.$m->chantier->nom : '' }} · {{ fcfa($m->valeur) }}</div>
-                    </li>
-                @empty
-                    <li><x-empty message="Aucun mouvement." /></li>
-                @endforelse
-            </ul>
+            <div class="overflow-x-auto">
+                <table class="table-base">
+                    <thead><tr><th>Date</th><th>Article</th><th>Type</th><th class="text-right">Quantité</th><th>Chantier</th><th>Référence</th><th class="text-right">Valeur</th></tr></thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse ($derniers as $m)
+                            <tr wire:key="mv{{ $m->id }}">
+                                <td class="whitespace-nowrap">{{ date_fr($m->date_mouvement) }}</td>
+                                <td class="font-medium">{{ $m->article->designation }}</td>
+                                <td><x-badge :value="$m->type" /></td>
+                                <td class="text-right tabular-nums">{{ rtrim(rtrim(number_format($m->quantite, 2, ',', ' '), '0'), ',') }} {{ $m->article->unite }}</td>
+                                <td>{{ $m->chantier?->nom ?? '—' }}</td>
+                                <td class="text-slate-500">{{ $m->reference ?? '—' }}</td>
+                                <td class="text-right tabular-nums">{{ fcfa($m->valeur) }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="7"><x-empty message="Aucun mouvement." /></td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
         </x-card>
     </div>
 

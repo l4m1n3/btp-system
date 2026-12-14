@@ -23,7 +23,7 @@
                             <td class="text-right whitespace-nowrap">
                                 @can('marches.manage')
                                     <x-btn size="sm" variant="ghost" wire:click="modifier({{ $c->id }})">Modifier</x-btn>
-                                    <x-btn size="sm" variant="ghost" class="text-red-600" wire:click="supprimer({{ $c->id }})" wire:confirm="Supprimer ce client ?">Supprimer</x-btn>
+                                    <x-btn size="sm" variant="danger-soft" wire:click="supprimer({{ $c->id }})" wire:confirm="Supprimer ce client ?">Supprimer</x-btn>
                                 @endcan
                             </td>
                         </tr>

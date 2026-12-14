@@ -13,7 +13,7 @@
                             @unless ($c->systeme)
                                 <span class="whitespace-nowrap">
                                     <x-btn size="sm" variant="ghost" wire:click="editerCategorie({{ $c->id }})">Modifier</x-btn>
-                                    <x-btn size="sm" variant="ghost" class="text-red-600" wire:click="supprimerCategorie({{ $c->id }})" wire:confirm="Supprimer cette catégorie ?">×</x-btn>
+                                    <x-btn size="sm" variant="danger-soft" wire:click="supprimerCategorie({{ $c->id }})" wire:confirm="Supprimer cette catégorie ?">×</x-btn>
                                 </span>
                             @endunless
                         </li>
@@ -36,7 +36,7 @@
                             <td class="text-right tabular-nums">{{ fcfa($f->depenses_sum_montant ?? 0) }}<div class="text-xs text-slate-400">{{ $f->depenses_count }} dépense(s)</div></td>
                             <td class="text-right whitespace-nowrap">
                                 <x-btn size="sm" variant="ghost" wire:click="editerFournisseur({{ $f->id }})">Modifier</x-btn>
-                                <x-btn size="sm" variant="ghost" class="text-red-600" wire:click="supprimerFournisseur({{ $f->id }})" wire:confirm="Supprimer ce fournisseur ?">×</x-btn>
+                                <x-btn size="sm" variant="danger-soft" wire:click="supprimerFournisseur({{ $f->id }})" wire:confirm="Supprimer ce fournisseur ?">×</x-btn>
                             </td>
                         </tr>
                     @empty
