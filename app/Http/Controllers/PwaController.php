@@ -16,7 +16,7 @@ class PwaController extends Controller
     {
         $fichiers = [resource_path('pwa/sw.js'), resource_path('pwa/offline-core.js'), public_path('build/manifest.json'), public_path('offline.html')];
 
-        return substr(md5(implode('|', array_map(fn ($f) => is_file($f) ? md5_file($f) : '', $fichiers))), 0, 12);
+        return substr(md5(implode('|', array_map(fn($f) => is_file($f) ? md5_file($f) : '', $fichiers))), 0, 12);
     }
 
     public function manifest(): JsonResponse
@@ -24,7 +24,7 @@ class PwaController extends Controller
         $nom = config('btp.entreprise.nom');
 
         return response()->json([
-            'name' => $nom.' · Gestion interne',
+            'name' => $nom . ' · Gestion interne',
             'short_name' => mb_strimwidth($nom, 0, 12, ''),
             'description' => 'Gestion interne BTP : chantiers, dépenses, pointage, stock.',
             'lang' => 'fr',
@@ -32,8 +32,8 @@ class PwaController extends Controller
             'scope' => '/',
             'display' => 'standalone',
             'orientation' => 'any',
-            'background_color' => '#0a0f1a',
-            'theme_color' => '#0a0f1a',
+            'background_color' => '#102042',
+            'theme_color' => '#102042',
             'icons' => [
                 ['src' => '/icons/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png'],
                 ['src' => '/icons/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png'],

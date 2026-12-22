@@ -18,12 +18,12 @@
     @isset($data['marches'])
         @php $m = $data['marches']; @endphp
         <h2 class="mb-3 text-sm font-semibold tracking-wide text-slate-500 uppercase">Marchés</h2>
-        <div class="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div class="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-3">
             <x-stat label="En cours" :value="$m['par_statut']['en_cours']['nb']" :sub="fcfa($m['par_statut']['en_cours']['montant']).' HT'" accent="blue" :href="route('marches.index', ['statut' => 'en_cours'])" />
             <x-stat label="En attente" :value="$m['par_statut']['en_attente']['nb']" :sub="fcfa($m['par_statut']['en_attente']['montant']).' HT'" accent="amber" :href="route('marches.index', ['statut' => 'en_attente'])" />
             <x-stat label="Terminés" :value="$m['par_statut']['termine']['nb']" :sub="fcfa($m['par_statut']['termine']['montant']).' HT'" accent="green" :href="route('marches.index', ['statut' => 'termine'])" />
-            <x-stat label="Reste à réaliser" :value="fcfa($m['carnet_commandes'])" sub="Carnet de commandes HT" accent="navy" />
-            <x-stat label="Encaissé {{ now()->year }}" :value="fcfa($m['encaisse_annee'])" :sub="'À encaisser : '.fcfa($m['a_encaisser'])" accent="brand" />
+            {{-- <x-stat label="Reste à réaliser" :value="fcfa($m['carnet_commandes'])" sub="Carnet de commandes HT" accent="navy" /> --}}
+            {{-- <x-stat label="Encaissé {{ now()->year }}" :value="fcfa($m['encaisse_annee'])" :sub="'À encaisser : '.fcfa($m['a_encaisser'])" accent="brand" /> --}}
         </div>
     @endisset
 
@@ -31,11 +31,11 @@
     @isset($data['depenses'])
         @php $d = $data['depenses']; @endphp
         <h2 class="mb-3 text-sm font-semibold tracking-wide text-slate-500 uppercase">Dépenses validées</h2>
-        <div class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
             <x-stat label="Ce mois" :value="fcfa($d['mois_total'])" accent="brand" />
-            <x-stat label="Dont chantiers" :value="fcfa($d['mois_chantier'])" accent="blue" />
-            <x-stat label="Dont interne" :value="fcfa($d['mois_interne'])" sub="Frais généraux" accent="violet" />
-            <x-stat label="Depuis le 1er janvier" :value="fcfa($d['annee_total'])" :sub="$d['en_attente'].' en attente de validation'" accent="navy" :href="route('depenses.index', ['statut' => 'en_attente'])" />
+            <x-stat label="chantiers" :value="fcfa($d['mois_chantier'])" accent="blue" />
+            <x-stat label="interne" :value="fcfa($d['mois_interne'])" sub="Frais généraux" accent="violet" />
+            {{-- <x-stat label="Depuis le 1er janvier" :value="fcfa($d['annee_total'])" :sub="$d['en_attente'].' en attente de validation'" accent="navy" :href="route('depenses.index', ['statut' => 'en_attente'])" /> --}}
         </div>
         <div class="mb-8 grid gap-4 lg:grid-cols-3">
             <x-card title="Évolution sur 6 mois" class="lg:col-span-2">

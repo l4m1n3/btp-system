@@ -47,8 +47,10 @@ class ImportDevis
                 if ($plusieurs) {
                     // Chaque devis importé devient un chapitre (ex. « Borne fontaine × 2 »).
                     $racine = $devis->lignes()->create([
-                        'type' => DevisLigne::TITRE, 'niveau' => 1, 'ordre' => ++$ordre,
-                        'designation' => mb_strimwidth(($bloc['titre'] ?? $bloc['feuille']).($coef > 1 ? ' (× '.$this->format($coef).')' : ''), 0, 1000, '…'),
+                        'type' => DevisLigne::TITRE,
+                        'niveau' => 1,
+                        'ordre' => ++$ordre,
+                        'designation' => mb_strimwidth(($bloc['titre'] ?? $bloc['feuille']) . ($coef > 1 ? ' (× ' . $this->format($coef) . ')' : ''), 0, 1000, '…'),
                     ]);
                     $decalage = 1;
                 }
@@ -77,8 +79,11 @@ class ImportDevis
             // Le fichier contenait une colonne « Qté réalisée » : attachement n°1 pré-rempli, en brouillon.
             if ($creerAttachement && $realisees !== []) {
                 $att = Attachement::create([
-                    'chantier_id' => $chantier->id, 'numero' => 1, 'date_attachement' => now()->toDateString(),
-                    'statut' => StatutAttachement::Brouillon, 'saisi_par' => $auteur->id,
+                    'chantier_id' => $chantier->id,
+                    'numero' => 1,
+                    'date_attachement' => now()->toDateString(),
+                    'statut' => StatutAttachement::Brouillon,
+                    'saisi_par' => $auteur->id,
                     'observations' => 'Quantités réalisées reprises du fichier importé.',
                 ]);
                 foreach ($realisees as $id => $q) {

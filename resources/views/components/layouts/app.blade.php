@@ -57,12 +57,12 @@
     {{-- Barre latérale --}}
     <div x-show="menu" x-cloak class="fixed inset-0 z-30 bg-slate-900/40 lg:hidden" x-on:click="menu = false"></div>
     <aside :class="menu ? 'translate-x-0' : '-translate-x-full'"
-           class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col bg-navy-900 transition-transform lg:translate-x-0">
+           class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col bg-gradient-to-b from-navy-900 to-navy-950 transition-transform lg:translate-x-0">
         <a href="{{ route('dashboard') }}" wire:navigate class="flex h-16 items-center gap-3 border-b border-white/10 px-5">
             <span class="flex size-9 items-center justify-center rounded-lg bg-brand-600 text-sm font-black text-white">BTP</span>
             <span class="leading-tight">
                 <span class="block text-sm font-semibold text-white">{{ config('btp.entreprise.nom') }}</span>
-                <span class="block text-xs text-slate-400">Gestion interne</span>
+                <span class="block text-xs text-blue-200/70">Gestion interne</span>
             </span>
         </a>
         <nav class="flex-1 space-y-5 overflow-y-auto px-3 py-4">
@@ -70,15 +70,15 @@
                 @php $visibles = collect($liens)->filter(fn ($l) => $l[3] === null || Gate::any((array) $l[3])); @endphp
                 @if ($visibles->isNotEmpty())
                     <div>
-                        <p class="px-2 pb-1.5 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">{{ $groupe }}</p>
+                        <p class="px-2 pb-1.5 text-[11px] font-semibold tracking-wider text-blue-200/50 uppercase">{{ $groupe }}</p>
                         @foreach ($visibles as [$libelle, $route, $icone, $droit, $motif])
                             <a href="{{ route($route) }}" wire:navigate
                                @class([
                                    'flex items-center gap-3 rounded-lg px-2 py-2 text-sm font-medium transition',
-                                   'bg-white/10 text-white' => request()->routeIs($motif),
-                                   'text-slate-300 hover:bg-white/5 hover:text-white' => ! request()->routeIs($motif),
+                                   'bg-brand-600 text-white shadow-sm shadow-black/20' => request()->routeIs($motif),
+                                   'text-blue-100/80 hover:bg-white/10 hover:text-white' => ! request()->routeIs($motif),
                                ])>
-                                <x-icon :name="$icone" @class(['text-brand-500' => request()->routeIs($motif)]) />
+                                <x-icon :name="$icone" @class(['text-white' => request()->routeIs($motif), 'text-blue-200/60' => ! request()->routeIs($motif)]) />
                                 {{ $libelle }}
                             </a>
                         @endforeach
@@ -88,15 +88,15 @@
         </nav>
         <div class="border-t border-white/10 p-3">
             <a href="{{ route('profil') }}" wire:navigate class="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-white/5">
-                <span class="flex size-8 items-center justify-center rounded-full bg-navy-700 text-xs font-bold text-white">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 2)) }}</span>
+                <span class="flex size-8 items-center justify-center rounded-full bg-brand-600/30 text-xs font-bold text-white ring-1 ring-brand-400/40">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 2)) }}</span>
                 <span class="min-w-0 leading-tight">
                     <span class="block truncate text-sm font-medium text-white">{{ auth()->user()->name }}</span>
-                    <span class="block text-xs text-slate-400">{{ auth()->user()->role?->label() }}</span>
+                    <span class="block text-xs text-blue-200/70">{{ auth()->user()->role?->label() }}</span>
                 </span>
             </a>
             <form method="POST" action="{{ route('logout') }}" class="mt-1" data-deconnexion>
                 @csrf
-                <button class="w-full rounded-lg px-2 py-1.5 text-left text-xs text-slate-400 hover:bg-white/5 hover:text-white">Se déconnecter</button>
+                <button class="w-full rounded-lg px-2 py-1.5 text-left text-xs text-blue-200/70 hover:bg-white/10 hover:text-white">Se déconnecter</button>
             </form>
         </div>
     </aside>

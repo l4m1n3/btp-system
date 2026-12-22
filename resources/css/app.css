@@ -9,22 +9,42 @@
 
 @theme {
     --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
-    /* Charte ESI : bleu, blanc, noir.
-       « navy » = noir bleuté (menu, en-têtes), « brand » = bleu ESI (boutons, liens, accents). */
-    --color-navy-950: #05070b;
-    --color-navy-900: #0a0f1a;
-    --color-navy-800: #151c2b;
-    --color-navy-700: #232d42;
-    --color-brand-50: #eef4ff;
-    --color-brand-100: #dbe7fe;
-    --color-brand-500: #2563eb;
-    --color-brand-600: #1d4ed8;
-    --color-brand-700: #1e40af;
+    /* Charte ESI : bleu, blanc, noir — version adoucie.
+       « navy » = bleu nuit profond (menu, en-têtes) : garde l'esprit « noir bleuté » sans la dureté du noir pur.
+       « brand » = bleu ESI (boutons, liens, accents), gamme complète pour des teintes cohérentes.
+       « slate » = gris légèrement bleutés, fond de page clair et reposant, textes secondaires plus lisibles. */
+    --color-navy-950: #0b1530;
+    --color-navy-900: #102042;
+    --color-navy-800: #182d57;
+    --color-navy-700: #243d6e;
+    --color-navy-600: #345089;
+
+    --color-brand-50: #eff5ff;
+    --color-brand-100: #dde9ff;
+    --color-brand-200: #c2d7fe;
+    --color-brand-300: #96bbfc;
+    --color-brand-400: #6196f8;
+    --color-brand-500: #3b76f2;
+    --color-brand-600: #2563eb;
+    --color-brand-700: #1d4fd0;
+    --color-brand-800: #1e42a8;
+    --color-brand-900: #1e3a84;
+
+    --color-slate-50: #f5f8fc;
+    --color-slate-100: #edf1f7;
+    --color-slate-200: #e0e6ef;
+    --color-slate-300: #c9d2df;
+    --color-slate-400: #95a2b6;
+    --color-slate-500: #5f6e85;
+    --color-slate-600: #4a5870;
+    --color-slate-700: #364358;
+    --color-slate-800: #222d40;
+    --color-slate-900: #141c2e;
 }
 
 @layer components {
     .form-input {
-        @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500;
+        @apply block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500;
     }
     .form-label {
         @apply mb-1 block text-xs font-semibold tracking-wide text-slate-600 uppercase;
@@ -43,10 +63,10 @@
         @apply whitespace-nowrap;
     }
     .table-base tbody tr {
-        @apply hover:bg-slate-50/70;
+        @apply transition-colors hover:bg-brand-50/50;
     }
     .link {
-        @apply font-medium text-navy-800 hover:text-brand-600 hover:underline;
+        @apply font-medium text-brand-700 hover:text-brand-600 hover:underline;
     }
 }
 

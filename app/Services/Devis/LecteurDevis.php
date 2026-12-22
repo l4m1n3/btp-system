@@ -38,7 +38,7 @@ class LecteurDevis
                 continue;
             }
             foreach ($this->lireFeuille($feuille) as $bloc) {
-                $bloc['cle'] = $index.':'.$bloc['ligne_entete'];
+                $bloc['cle'] = $index . ':' . $bloc['ligne_entete'];
                 $blocs[] = $bloc;
             }
         }
@@ -149,11 +149,11 @@ class LecteurDevis
 
         // En-tête éventuellement sur deux lignes (« PRIX » / « Unitaire | Total », « Montant » / « (F CFA) »).
         $suivante = $grille[$r + 1] ?? [];
-        $deuxLignes = $suivante !== [] && collect($suivante)->every(fn ($v) => is_string($v) && ! is_numeric(str_replace([' ', ','], ['', '.'], $v)))
-            && collect($suivante)->contains(fn ($v) => preg_match('/unitaire|total|f\s?cfa|chiffres|montant/iu', $v));
+        $deuxLignes = $suivante !== [] && collect($suivante)->every(fn($v) => is_string($v) && ! is_numeric(str_replace([' ', ','], ['', '.'], $v)))
+            && collect($suivante)->contains(fn($v) => preg_match('/unitaire|total|f\s?cfa|chiffres|montant/iu', $v));
         $textes = [];
         foreach (array_unique(array_merge(array_keys($ligne), $deuxLignes ? array_keys($suivante) : [])) as $c) {
-            $textes[$c] = mb_strtolower(trim(($ligne[$c] ?? '').' '.($deuxLignes ? ($suivante[$c] ?? '') : '')));
+            $textes[$c] = mb_strtolower(trim(($ligne[$c] ?? '') . ' ' . ($deuxLignes ? ($suivante[$c] ?? '') : '')));
         }
         ksort($textes);
 
@@ -230,11 +230,15 @@ class LecteurDevis
             }
 
             // Sous-totaux, totaux, TVA, mentions finales : ignorés (recalculés).
-            if (preg_match('/^(sous[\s-]*total|total|montant\s+total|t\.?v\.?a|ttc|arr[êe]t[ée]|fait\s+[àa]|signature|net\s+[àa]\s+payer|montant\s+ht)/iu', $libelleLigne)
-                || ($num !== null && preg_match('/^(sous[\s-]*total|total)/iu', $num))) {
-                $t = ($num ?? '').' '.($des ?? '');
-                if (preg_match('/total\s*(g[ée]n\S*ral\s*(ht|h\.t)?\s*$|g[ée]n\S*ral\s+ht|hors\s+taxes?|ht\b)|^montant\s+total/iu', trim($t))
-                    && ! preg_match('/ttc|sous/iu', $t)) {
+            if (
+                preg_match('/^(sous[\s-]*total|total|montant\s+total|t\.?v\.?a|ttc|arr[êe]t[ée]|fait\s+[àa]|signature|net\s+[àa]\s+payer|montant\s+ht)/iu', $libelleLigne)
+                || ($num !== null && preg_match('/^(sous[\s-]*total|total)/iu', $num))
+            ) {
+                $t = ($num ?? '') . ' ' . ($des ?? '');
+                if (
+                    preg_match('/total\s*(g[ée]n\S*ral\s*(ht|h\.t)?\s*$|g[ée]n\S*ral\s+ht|hors\s+taxes?|ht\b)|^montant\s+total/iu', trim($t))
+                    && ! preg_match('/ttc|sous/iu', $t)
+                ) {
                     $totalFichier ??= $montant ?? $this->dernierNombre($cells);
                     $ferme = true;
                 }
@@ -258,10 +262,17 @@ class LecteurDevis
                 }
                 $parent = $pile ? end($pile)[0] : null;
                 $lignes[] = [
-                    'type' => 'poste', 'niveau' => ($pile ? end($pile)[1] : 0) + 1, 'parent' => $parent,
-                    'numero' => $num, 'designation' => $des ?? $num ?? '—', 'description' => null,
-                    'unite' => $unite, 'quantite' => $q['valeur'], 'pm' => $q['pm'] || ($q['valeur'] === null),
-                    'prix_unitaire' => $pu, 'montant_fichier' => $montant,
+                    'type' => 'poste',
+                    'niveau' => ($pile ? end($pile)[1] : 0) + 1,
+                    'parent' => $parent,
+                    'numero' => $num,
+                    'designation' => $des ?? $num ?? '—',
+                    'description' => null,
+                    'unite' => $unite,
+                    'quantite' => $q['valeur'],
+                    'pm' => $q['pm'] || ($q['valeur'] === null),
+                    'prix_unitaire' => $pu,
+                    'montant_fichier' => $montant,
                     'quantite_realisee' => $col['realise'] ? $this->nombre($cells[$col['realise']] ?? null) : null,
                     'ligne' => $r,
                 ];
@@ -273,7 +284,7 @@ class LecteurDevis
             // Description d'un poste écrite sur la ligne suivante.
             if ($num === null && $des !== null && $dernierType === 'poste' && ! $this->estMajuscules($des)) {
                 $i = array_key_last($lignes);
-                $lignes[$i]['description'] = trim(($lignes[$i]['description'] ?? '').' '.$des);
+                $lignes[$i]['description'] = trim(($lignes[$i]['description'] ?? '') . ' ' . $des);
 
                 continue;
             }
@@ -294,10 +305,19 @@ class LecteurDevis
                 array_pop($pile);
             }
             $lignes[] = [
-                'type' => 'titre', 'niveau' => $niveau, 'parent' => $pile ? end($pile)[0] : null,
-                'numero' => $num, 'designation' => $des ?? $num, 'description' => null, 'unite' => null,
-                'quantite' => null, 'pm' => false, 'prix_unitaire' => null, 'montant_fichier' => null,
-                'quantite_realisee' => null, 'ligne' => $r,
+                'type' => 'titre',
+                'niveau' => $niveau,
+                'parent' => $pile ? end($pile)[0] : null,
+                'numero' => $num,
+                'designation' => $des ?? $num,
+                'description' => null,
+                'unite' => null,
+                'quantite' => null,
+                'pm' => false,
+                'prix_unitaire' => null,
+                'montant_fichier' => null,
+                'quantite_realisee' => null,
+                'ligne' => $r,
             ];
             $pile[] = [array_key_last($lignes), $niveau];
             $dernierType = 'titre';
@@ -306,7 +326,7 @@ class LecteurDevis
         $lignes = $this->retirerTitresVides($lignes);
 
         // Contrôles.
-        $postes = array_filter($lignes, fn ($l) => $l['type'] === 'poste');
+        $postes = array_filter($lignes, fn($l) => $l['type'] === 'poste');
         $totalCalcule = 0.0;
         $ecartsLignes = 0;
         $sansPrix = 0;
@@ -327,10 +347,10 @@ class LecteurDevis
             $avert[] = "$ecartsLignes ligne(s) où le montant du fichier ≠ quantité × prix unitaire.";
         }
         if ($totalFichier !== null && abs($totalFichier - $totalCalcule) > 1) {
-            $avert[] = 'Le total HT du fichier ('.number_format($totalFichier, 0, ',', ' ').') diffère du total recalculé ('.number_format($totalCalcule, 0, ',', ' ').').';
+            $avert[] = 'Le total HT du fichier (' . number_format($totalFichier, 0, ',', ' ') . ') diffère du total recalculé (' . number_format($totalCalcule, 0, ',', ' ') . ').';
         }
 
-        $realises = array_filter($postes, fn ($p) => $p['quantite_realisee'] !== null);
+        $realises = array_filter($postes, fn($p) => $p['quantite_realisee'] !== null);
 
         return [
             'lignes' => array_values($lignes),
@@ -459,7 +479,7 @@ class LecteurDevis
             return 1;
         }
 
-        return max(1, count(array_filter(explode('.', $num), fn ($s) => $s !== '')));
+        return max(1, count(array_filter(explode('.', $num), fn($s) => $s !== '')));
     }
 
     private function estMajuscules(?string $s): bool
