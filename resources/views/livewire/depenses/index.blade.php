@@ -29,7 +29,7 @@
             <button wire:click="reinitialiserFiltres" class="link">Réinitialiser les filtres</button>
             @can('depenses.valider')
                 @if (($totaux['en_attente']->nb ?? 0) > 0)
-                    <x-btn size="sm" variant="success" wire:click="validerSelection" wire:confirm="Valider les {{ $totaux['en_attente']->nb }} dépense(s) en attente correspondant aux filtres ?">Valider les {{ $totaux['en_attente']->nb }} en attente</x-btn>
+                    <x-btn size="sm" variant="success" wire:click="validerSelection" wire:confirm="Valider les dépenses en attente correspondant aux filtres, dans la limite de vos droits ?">Tout valider ({{ $totaux['en_attente']->nb }} en attente)</x-btn>
                 @endif
             @endcan
         </div>

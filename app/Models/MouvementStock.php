@@ -11,7 +11,7 @@ class MouvementStock extends Model
     protected $table = 'mouvements_stock';
 
     protected $fillable = [
-        'article_id', 'type', 'quantite', 'prix_unitaire', 'chantier_id', 'fournisseur_id',
+        'article_id', 'type', 'quantite', 'prix_unitaire', 'chantier_id', 'fournisseur_id', 'depense_id',
         'date_mouvement', 'reference', 'observation', 'saisi_par',
     ];
 
@@ -38,6 +38,11 @@ class MouvementStock extends Model
     public function fournisseur(): BelongsTo
     {
         return $this->belongsTo(Fournisseur::class);
+    }
+
+    public function depense(): BelongsTo
+    {
+        return $this->belongsTo(Depense::class);
     }
 
     public function getValeurAttribute(): float

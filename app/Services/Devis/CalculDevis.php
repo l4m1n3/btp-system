@@ -26,6 +26,9 @@ class CalculDevis
     /** Postes dont la quantité réalisée dépasse la quantité prévue (ou PM réalisés). */
     public array $depassements = [];
 
+    /** Parmi eux, ceux qui ont une quantité au devis (hors « PM ») : ils demandent un avenant ou un motif. */
+    public array $depassementsFermes = [];
+
     /** Postes dont la quantité cumulée recule par rapport à l'attachement précédent. */
     public array $reculs = [];
 
@@ -60,6 +63,9 @@ class CalculDevis
             ];
             if (($l->quantite === null && $q > 0) || ($l->quantite !== null && $q > (float) $l->quantite + 1e-9)) {
                 $this->depassements[] = $l->id;
+                if ($l->quantite !== null) {
+                    $this->depassementsFermes[] = $l->id;
+                }
             }
             if ($q + 1e-9 < $qp) {
                 $this->reculs[] = $l->id;
@@ -100,6 +106,14 @@ class CalculDevis
     public function ligne(int $id): array
     {
         return $this->lignes[$id] ?? [];
+    }
+
+    /** Somme des quantités par site ; null si aucune n'est renseignée. */
+    public static function sommeSites(array $quantites): ?float
+    {
+        $valeurs = array_filter(array_map(self::nombre(...), $quantites), fn ($v) => $v !== null);
+
+        return $valeurs === [] ? null : round(array_sum($valeurs), 3);
     }
 
     /** Convertit une saisie (« 12,5 », « 1 200 », nombre) en float ; null si vide ou invalide. */

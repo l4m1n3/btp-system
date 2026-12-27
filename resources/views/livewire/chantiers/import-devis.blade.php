@@ -53,7 +53,7 @@
                                     <td><input type="checkbox" wire:model.live="choix.{{ $b['cle'] }}.ok" class="size-4 rounded border-slate-300 text-brand-600"></td>
                                     <td>
                                         <p class="font-medium text-slate-900">{{ $b['titre'] }}</p>
-                                        <p class="text-xs text-slate-500">Onglet « {{ $b['feuille'] }} », ligne {{ $b['ligne_entete'] }}@if ($b['a_quantites_realisees']) · <span class="text-emerald-700">contient des quantités réalisées</span>@endif</p>
+                                        <p class="text-xs text-slate-500">Onglet « {{ $b['feuille'] }} », ligne {{ $b['ligne_entete'] }}@if ($b['a_quantites_realisees']) · <span class="text-emerald-700">contient des quantités réalisées</span>@endif @if ($b['sites'] ?? []) · {{ count($b['sites']) > 1 ? 'sites' : 'site' }} : {{ implode(', ', $b['sites']) }}@endif</p>
                                         @foreach ($b['avertissements'] as $a)<p class="mt-0.5 text-xs text-amber-700">⚠ {{ $a }}</p>@endforeach
                                     </td>
                                     <td class="text-right tabular-nums">{{ $b['nb_postes'] }}</td>

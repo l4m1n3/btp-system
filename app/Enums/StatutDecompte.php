@@ -8,6 +8,7 @@ enum StatutDecompte: string
 
     case Soumis = 'soumis';
     case Valide = 'valide';
+    case PartiellementPaye = 'partiel';
     case Paye = 'paye';
     case Rejete = 'rejete';
 
@@ -16,6 +17,7 @@ enum StatutDecompte: string
         return match ($this) {
             self::Soumis => 'Soumis',
             self::Valide => 'Validé',
+            self::PartiellementPaye => 'Partiellement payé',
             self::Paye => 'Payé',
             self::Rejete => 'Rejeté',
         };
@@ -26,6 +28,7 @@ enum StatutDecompte: string
         return match ($this) {
             self::Soumis => 'amber',
             self::Valide => 'blue',
+            self::PartiellementPaye => 'orange',
             self::Paye => 'green',
             self::Rejete => 'red',
         };

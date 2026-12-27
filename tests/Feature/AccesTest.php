@@ -84,7 +84,8 @@ it('limite le chef de chantier à ses propres chantiers', function () {
 
 it('empêche un administrateur désactivé d\'agir', function () {
     $admin = utilisateur(Role::Admin, ['actif' => false]);
-    $this->actingAs($admin)->get('/utilisateurs')->assertForbidden();
+    $this->actingAs($admin)->get('/utilisateurs')->assertRedirect(route('login'));
+    $this->assertGuest('web');
 });
 
 it('affiche les pages autorisées pour chaque rôle de démonstration', function () {

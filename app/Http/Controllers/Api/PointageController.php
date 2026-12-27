@@ -16,7 +16,7 @@ class PointageController extends Controller
     {
         $this->autoriser($chantier);
         $date = $request->query('date', now()->toDateString());
-        $employes = $chantier->employes()->actifs()->orderBy('nom')->get();
+        $employes = Pointage::employesDuJour($chantier->id, (string) $date);
         $pointages = Pointage::whereIn('employe_id', $employes->pluck('id'))->whereDate('date_pointage', $date)->get()->keyBy('employe_id');
 
         return response()->json(['date' => $date, 'data' => $employes->map(fn ($e) => [
@@ -30,7 +30,7 @@ class PointageController extends Controller
     public function store(Request $request, Chantier $chantier)
     {
         $this->autoriser($chantier);
-        $ids = $chantier->employes()->actifs()->pluck('id')->all();
+        $ids = Pointage::employesDuJour($chantier->id, (string) $request->input('date'))->pluck('id')->all();
         $data = $request->validate([
             'date' => 'required|date|before_or_equal:today',
             'pointages' => 'required|array|min:1',
@@ -38,7 +38,7 @@ class PointageController extends Controller
             'pointages.*.present' => 'required|boolean',
             'pointages.*.heures_sup' => 'nullable|numeric|between:0,12',
             'pointages.*.observation' => 'nullable|string|max:255',
-        ], ['pointages.*.employe_id.in' => "Cet employé n'est pas affecté à ce chantier."]);
+        ], ['pointages.*.employe_id.in' => "Cet employé n'est pas affecté à ce chantier, ou il est déjà pointé ailleurs ce jour-là."]);
 
         DB::transaction(function () use ($data, $chantier, $request) {
             foreach ($data['pointages'] as $p) {

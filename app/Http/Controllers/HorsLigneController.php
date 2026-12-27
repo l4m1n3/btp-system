@@ -17,6 +17,7 @@ use App\Models\Employe;
 use App\Models\Fournisseur;
 use App\Models\Materiel;
 use App\Models\SyncOperation;
+use App\Services\DepenseService;
 use App\Services\SyncService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -98,7 +99,8 @@ class HorsLigneController extends Controller
             // Décisions possibles hors-ligne : dépenses et congés en attente.
             'depenses_a_valider' => $peut('depenses.valider')
                 ? Depense::with(['chantier:id,nom', 'categorie:id,nom', 'saisiPar:id,name'])->where('statut', StatutDepense::EnAttente)
-                    ->latest('date_depense')->limit(300)->get()->map(fn ($d) => [
+                    ->latest('date_depense')->limit(300)->get()
+                    ->reject(fn ($d) => DepenseService::blocageValidation($d, $user) !== null)->map(fn ($d) => [
                         'id' => $d->id, 'libelle' => $d->libelle, 'montant' => (float) $d->montant, 'date' => $d->date_depense->toDateString(),
                         'chantier' => $d->chantier?->nom ?? 'Interne', 'categorie' => $d->categorie?->nom, 'auteur' => $d->saisiPar?->name,
                     ])->values()

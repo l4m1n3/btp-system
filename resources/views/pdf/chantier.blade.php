@@ -3,7 +3,8 @@
 @php
     $totalDep = $depenses->sum(fn ($d) => (float) $d->montant);
     $totalMat = $materiaux->sum(fn ($m) => $m->valeur);
-    $cout = $totalDep + $totalMat;
+    $achatsStockes = $chantier->achatsStockes();
+    $cout = $totalDep - $achatsStockes + $totalMat;
     $budget = (float) $chantier->budget;
 @endphp
 <h1>{{ $chantier->nom }}</h1>
@@ -43,6 +44,7 @@
         @foreach ($depenses->groupBy(fn ($d) => $d->categorie->nom)->sortByDesc(fn ($g) => $g->sum('montant')) as $cat => $g)
             <tr><td>{{ $cat }}</td><td class="r">{{ $g->count() }}</td><td class="r">{{ fcfa($g->sum(fn ($d) => (float) $d->montant), false) }}</td></tr>
         @endforeach
+        @if ($achatsStockes > 0)<tr><td colspan="2">Achats passés par le stock (déduits)</td><td class="r">− {{ fcfa($achatsStockes, false) }}</td></tr>@endif
         <tr><td>Matériaux sortis du stock</td><td class="r">{{ $materiaux->count() }}</td><td class="r">{{ fcfa($totalMat, false) }}</td></tr>
         <tr class="total"><td colspan="2">COÛT TOTAL ENGAGÉ</td><td class="r">{{ fcfa($cout, false) }}</td></tr>
     </tbody>

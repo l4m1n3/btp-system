@@ -57,6 +57,12 @@ class Journal extends Component
         }
     }
 
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
+    {
+        $this->authorize('chantier.voir', $this->chantier);
+    }
+
     public function ajouterLigne(string $type): void
     {
         $this->lignes[] = ['type' => $type, 'designation' => '', 'quantite' => null, 'unite' => null, 'tache_id' => null, 'avancement' => null];

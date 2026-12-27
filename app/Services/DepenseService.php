@@ -37,7 +37,7 @@ class DepenseService
 
     /**
      * Enregistre (ou modifie) une dépense en appliquant les règles métier :
-     * cohérence portée/chantier/tâche, droits, justificatif, auto-validation.
+     * cohérence portée/chantier/tâche, droits, justificatif. Une autre personne doit ensuite la valider.
      */
     public function enregistrer(array $data, User $auteur, ?UploadedFile $justificatif = null, ?Depense $depense = null): Depense
     {
@@ -82,14 +82,14 @@ class DepenseService
             }
 
             if ($depense) {
-                $depense->update($attributs);
+                $depense->fill($attributs);
+                // Joindre une pièce ne compte pas ; changer le contenu empêche de valider soi-même ensuite.
+                if ($depense->saisi_par !== $auteur->id && $depense->isDirty(array_diff(array_keys($attributs), ['justificatif']))) {
+                    $depense->modifie_par = $auteur->id;
+                }
+                $depense->save();
             } else {
                 $depense = Depense::create([...$attributs, 'saisi_par' => $auteur->id, 'statut' => StatutDepense::EnAttente]);
-            }
-
-            // Les validateurs n'ont pas besoin de se valider eux-mêmes.
-            if (Gate::forUser($auteur)->allows('depenses.valider') && $depense->statut === StatutDepense::EnAttente) {
-                $this->valider($depense, $auteur);
             }
 
             return $depense->fresh();
@@ -98,13 +98,38 @@ class DepenseService
 
     public function valider(Depense $depense, User $validateur): void
     {
-        $this->verifierEnAttente($depense);
-        $depense->update([
-            'statut' => StatutDepense::Validee,
-            'valide_par' => $validateur->id,
-            'valide_le' => now(),
-            'motif_rejet' => null,
-        ]);
+        DB::transaction(function () use ($depense, $validateur) {
+            // Relue et verrouillée : elle a pu être modifiée ou traitée depuis l'affichage de la liste.
+            $actuelle = Depense::lockForUpdate()->findOrFail($depense->id);
+            $this->verifierEnAttente($actuelle);
+            if ($motif = self::blocageValidation($actuelle, $validateur)) {
+                throw ValidationException::withMessages(['statut' => $motif]);
+            }
+            $actuelle->update([
+                'statut' => StatutDepense::Validee,
+                'valide_par' => $validateur->id,
+                'valide_le' => now(),
+                'motif_rejet' => null,
+            ]);
+        });
+        $depense->refresh();
+    }
+
+    /** Raison pour laquelle cet utilisateur ne peut pas valider la dépense ; null s'il le peut. */
+    public static function blocageValidation(Depense $depense, User $user): ?string
+    {
+        if (in_array($user->id, [$depense->saisi_par, $depense->modifie_par], true)) {
+            return 'Vous avez saisi ou modifié cette dépense : une autre personne doit la valider.';
+        }
+        $plafond = config('btp.depenses.plafonds_validation.'.$user->role?->value);
+        if ($plafond !== null && (float) $depense->montant > (float) $plafond) {
+            return 'Montant supérieur à votre plafond de validation ('.fcfa($plafond).') : la direction doit la valider.';
+        }
+        if (! $depense->justificatif && (float) $depense->montant >= (float) config('btp.depenses.seuil_justificatif')) {
+            return 'Justificatif obligatoire à partir de '.fcfa(config('btp.depenses.seuil_justificatif')).'.';
+        }
+
+        return null;
     }
 
     public function rejeter(Depense $depense, User $validateur, string $motif): void

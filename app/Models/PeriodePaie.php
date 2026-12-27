@@ -3,10 +3,12 @@
 namespace App\Models;
 
 use App\Enums\StatutPeriodePaie;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
 
 class PeriodePaie extends Model
 {
@@ -27,6 +29,18 @@ class PeriodePaie extends Model
     public function cloturePar(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cloturee_par');
+    }
+
+    /**
+     * Refuse un changement qui toucherait un mois dont la paie est clôturée. Le verrou partagé fait attendre
+     * une clôture en cours, pour qu'aucune saisie ne passe entre le calcul et la clôture.
+     */
+    public static function verifierOuverte(CarbonInterface $du, CarbonInterface $au, string $champ): void
+    {
+        $cloturee = self::whereBetween('mois', [$du->format('Y-m'), $au->format('Y-m')])->sharedLock()->get()->first(fn (self $p) => $p->estCloturee());
+        if ($cloturee) {
+            throw ValidationException::withMessages([$champ => "La paie de {$cloturee->libelle} est clôturée : cette modification n'est plus possible. Un administrateur peut rouvrir la période."]);
+        }
     }
 
     public function debut(): Carbon

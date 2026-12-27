@@ -116,6 +116,12 @@ class Chantier extends Model
         return round($taches->sum(fn ($t) => (float) $t->cout_prevu * $t->avancement) / $poids, 1);
     }
 
+    /** Achats de ce chantier passés par le stock : déjà comptés dans les matériaux sortis. */
+    public function achatsStockes(): float
+    {
+        return (float) (Depense::achatsStockes($this->id)[$this->id] ?? 0);
+    }
+
     public function totalDepensesValidees(): float
     {
         return (float) $this->depenses()->where('statut', StatutDepense::Validee)->sum('montant');
@@ -127,10 +133,10 @@ class Chantier extends Model
             ->selectRaw('COALESCE(SUM(quantite * prix_unitaire), 0) as total')->value('total');
     }
 
-    /** Coût total engagé sur le chantier = dépenses validées + matériaux sortis du stock. */
+    /** Coût total engagé = dépenses validées − achats passés par le stock + matériaux sortis du stock. */
     public function coutTotal(): float
     {
-        return $this->totalDepensesValidees() + $this->totalMateriauxConsommes();
+        return $this->totalDepensesValidees() - $this->achatsStockes() + $this->totalMateriauxConsommes();
     }
 
     public function tauxConsommationBudget(): float

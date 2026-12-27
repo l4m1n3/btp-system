@@ -32,6 +32,12 @@ class Index extends Component
         $this->authorize('marches.view');
     }
 
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
+    {
+        $this->authorize('marches.view');
+    }
+
     public function updating($name): void
     {
         if (in_array($name, ['recherche', 'statut', 'domaine', 'client'])) {
@@ -41,7 +47,7 @@ class Index extends Component
 
     public function render()
     {
-        $marches = Marche::with(['client', 'decomptes'])
+        $marches = Marche::with(['client', 'decomptes', 'avenants'])
             ->when($this->recherche, fn ($q) => $q->where(fn ($q) => $q->whereLike('reference', "%{$this->recherche}%")->orWhereLike('intitule', "%{$this->recherche}%")))
             ->when($this->statut, fn ($q) => $q->where('statut', $this->statut))
             ->when($this->domaine, fn ($q) => $q->where('domaine', $this->domaine))

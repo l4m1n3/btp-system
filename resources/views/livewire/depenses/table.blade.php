@@ -31,7 +31,11 @@
                         @if ($avecActions)
                             @if ($d->statut === \App\Enums\StatutDepense::EnAttente)
                                 @can('depenses.valider')
-                                    <x-btn size="sm" variant="success" wire:click="valider({{ $d->id }})">Valider</x-btn>
+                                    @if ($blocage = \App\Services\DepenseService::blocageValidation($d, auth()->user()))
+                                        <span class="mr-1 inline-block max-w-48 text-left align-middle text-xs whitespace-normal text-amber-700">{{ $blocage }}</span>
+                                    @else
+                                        <x-btn size="sm" variant="success" wire:click="valider({{ $d->id }})">Valider</x-btn>
+                                    @endif
                                     <x-btn size="sm" variant="danger-soft" wire:click="demanderRejet({{ $d->id }})">Rejeter</x-btn>
                                 @endcan
                                 @if ($d->estModifiable() && ($d->saisi_par === auth()->id() || Gate::allows('depenses.valider')))

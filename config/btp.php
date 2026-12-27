@@ -16,6 +16,24 @@ return [
     'devise' => 'FCFA',
 
     /*
+    | Premier administrateur (php artisan db:seed)
+    */
+    'admin' => [
+        'email' => env('ADMIN_EMAIL', 'admin@entreprise.local'),
+        'password' => env('ADMIN_PASSWORD'),
+    ],
+
+    /*
+    | Contrôle des dépenses. Personne ne valide une dépense qu'il a saisie ou modifiée.
+    */
+    'depenses' => [
+        'plafonds_validation' => [ // montant maximal par rôle ; rôle absent = sans plafond
+            'comptable' => (float) env('BTP_DEPENSE_PLAFOND_COMPTABLE', 1_000_000),
+        ],
+        'seuil_justificatif' => (float) env('BTP_DEPENSE_SEUIL_JUSTIFICATIF', 100_000), // pièce obligatoire à partir de ce montant
+    ],
+
+    /*
     | Paramètres de la paie simple
     */
     'paie' => [

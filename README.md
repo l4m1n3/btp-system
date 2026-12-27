@@ -9,12 +9,14 @@ Laravel 12 · Livewire 3 · Tailwind CSS 4 · PostgreSQL · API mobile Sanctum �
 | Module | Contenu |
 |---|---|
 | Tableau de bord | Marchés par statut, carnet de commandes, encaissements, dépenses du mois (interne / chantiers), avancement et budget des chantiers, alertes (retards, dépassements, stock bas, pannes, contrats, dépenses à valider). |
-| Marchés & clients | Marchés en attente / en cours / suspendus / terminés / annulés, montants HT/TTC, décomptes et encaissements, reste à réaliser. |
+| Devis & attachements | Import du devis (DQE) ou d'un attachement Excel, quantités par site (cumul = somme des sites), taux d'exécution, sous-totaux, TVA/TTC, montant en lettres, observations par poste ; PDF et Excel avec formules actives. |
+| Facturation | TVA du marché reprise au devis ; avenants (quantités, prix nouveaux, délai) ajoutés au devis initial une fois signés ; dépassement de quantité validé seulement avec un avenant ou un motif ; décompte généré depuis l'attachement validé, plafonné au marché et à ses avenants. |
+| Marchés & clients | Marchés en attente / en cours / suspendus / terminés / annulés, montants HT/TTC, décomptes avec net à payer, encaissements en plusieurs fois, reste à encaisser et à réaliser. |
 | Chantiers | Rattachés à un marché ; planning des tâches (avancement pondéré par le coût prévu), journal de chantier quotidien, personnel et matériel affectés, situation financière (budget, dépenses, matériaux, écart) en PDF. |
-| Dépenses | Une seule liste pour les dépenses **internes** (frais généraux) et **de chantier** (rattachables à une tâche). Catégories, fournisseurs, justificatif (privé), circuit de validation : seules les dépenses **validées** entrent dans les totaux. Exports PDF et Excel. |
-| Logistique | Matériel et engins (affectation, panne, maintenance → dépense), stock de matériaux au coût moyen pondéré (entrées, sorties vers chantier, inventaire, seuils d'alerte). |
+| Dépenses | Une seule liste pour les dépenses **internes** (frais généraux) et **de chantier** (rattachables à une tâche). Catégories, fournisseurs, justificatif (privé), circuit de validation : personne ne valide sa propre saisie, plafond du comptable et justificatif obligatoire au-delà d'un seuil (`BTP_DEPENSE_*` dans `.env`). Seules les dépenses **validées** entrent dans les totaux. Exports PDF et Excel. |
+| Logistique | Matériel et engins (affectation, panne, maintenance → dépense), stock de matériaux au coût moyen pondéré (entrées reliées à leur achat, sorties vers chantier, inventaire, seuils d'alerte). |
 | RH | Employés et contrats, affectation, pointage journalier par chantier, congés et absences, avances. |
-| Paie (simple) | Mensuels : base − 1/30 par jour d'absence non payée ; journaliers : jours pointés × taux ; heures sup majorées ; primes, indemnités, retenues ; avances déduites ; bulletins et journal de paie PDF. À la **clôture**, la masse salariale est enregistrée en dépenses (par chantier d'imputation, sinon en interne). |
+| Paie (simple) | Mensuels : base − 1/30 par jour d'absence non payée, embauche et fin de contrat proratisées ; journaliers : jours pointés × taux ; heures sup majorées ; primes, indemnités, retenues ; avances déduites ; bulletins et journal de paie PDF. À la **clôture**, la masse salariale est enregistrée en dépenses, répartie entre les chantiers selon les jours pointés ; pointage et congés du mois sont alors verrouillés. |
 | Rapports | Synthèse sur une période : facturé, encaissé, dépenses par catégorie, situation de chaque chantier. Rapport hebdomadaire envoyé chaque lundi 7 h à la direction. |
 
 ## Rôles
@@ -37,7 +39,7 @@ Prérequis : PHP 8.4, Composer, Node 20+, PostgreSQL.
 ```bash
 composer install
 npm install && npm run build
-cp .env.example .env        # puis renseigner DB_*, ADMIN_*, BTP_ENTREPRISE_*
+cp .env.example .env        # puis renseigner DB_*, ADMIN_* (mot de passe obligatoire), BTP_ENTREPRISE_*
 php artisan key:generate
 php artisan migrate:fresh --seed       # ⚠ efface la base : schéma + catégories + compte admin
 php artisan db:seed --class=DemoSeeder # facultatif : données de démonstration

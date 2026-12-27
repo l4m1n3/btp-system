@@ -2,9 +2,15 @@
 
 namespace App\Services;
 
+use App\Enums\PorteeDepense;
+use App\Enums\StatutDepense;
 use App\Enums\TypeMouvement;
 use App\Models\Article;
+use App\Models\CategorieDepense;
+use App\Models\Depense;
 use App\Models\MouvementStock;
+use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -36,6 +42,56 @@ class StockService
                 'chantier_id' => null,
             ]);
         });
+    }
+
+    /**
+     * Réception d'un achat. $achat :
+     *  - « nouveau » : crée la dépense d'achat (interne, à valider) ;
+     *  - « existant » : rattache l'entrée à une dépense déjà saisie ($depenseId) ;
+     *  - « aucun » : pas d'achat (stock initial, don, transfert).
+     */
+    public function receptionner(Article $article, float $quantite, float $prixUnitaire, array $attributs, User $auteur, string $achat = 'aucun', ?int $depenseId = null): MouvementStock
+    {
+        return DB::transaction(function () use ($article, $quantite, $prixUnitaire, $attributs, $auteur, $achat, $depenseId) {
+            $mouvement = $this->entree($article, $quantite, $prixUnitaire, $attributs);
+            if ($achat === 'existant') {
+                $this->rattacherAchat($mouvement, (int) $depenseId);
+            } elseif ($achat === 'nouveau' && $mouvement->valeur > 0) {
+                $categorie = CategorieDepense::firstOrCreate(['nom' => 'Achats matériaux pour stock', 'portee' => PorteeDepense::Interne->value]);
+                $depense = Depense::create([
+                    'portee' => PorteeDepense::Interne, 'categorie_id' => $categorie->id,
+                    'fournisseur_id' => $attributs['fournisseur_id'] ?? null, 'date_depense' => $attributs['date_mouvement'],
+                    'libelle' => mb_strimwidth('Achat stock : '.$article->designation, 0, 255, '…'), 'montant' => $mouvement->valeur,
+                    'mode_paiement' => 'especes', 'reference_piece' => $attributs['reference'] ?? null,
+                    'statut' => StatutDepense::EnAttente, 'saisi_par' => $auteur->id,
+                ]);
+                $mouvement->update(['depense_id' => $depense->id]);
+            }
+
+            return $mouvement;
+        });
+    }
+
+    /** Relie une entrée à son achat, pour que les matériaux ne soient comptés qu'à leur sortie. */
+    public function rattacherAchat(MouvementStock $mouvement, int $depenseId): void
+    {
+        if ($mouvement->type !== TypeMouvement::Entree || $mouvement->depense_id) {
+            throw ValidationException::withMessages(['depense_id' => 'Seule une entrée sans achat peut être rattachée.']);
+        }
+        if (! $this->achatsRattachables()->contains('id', $depenseId)) {
+            throw ValidationException::withMessages(['depense_id' => 'Choisissez un achat de matériaux de la liste.']);
+        }
+        $mouvement->update(['depense_id' => $depenseId]);
+    }
+
+    /** Achats de matériaux (hors rejetés) pas encore entièrement entrés en stock. */
+    public function achatsRattachables(): Collection
+    {
+        return Depense::with(['chantier', 'entreesStock'])
+            ->where('statut', '!=', StatutDepense::Rejetee)->whereNull('source_type')
+            ->whereHas('categorie', fn ($q) => $q->whereLike('nom', '%matériaux%'))
+            ->latest('date_depense')->latest('id')->limit(300)->get()
+            ->filter(fn (Depense $d) => (float) $d->montant - $d->part_stock > 0.5)->values();
     }
 
     /** Sortie de matériaux vers un chantier, valorisée au coût moyen. */

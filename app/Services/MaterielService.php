@@ -11,15 +11,12 @@ use App\Models\Maintenance;
 use App\Models\Materiel;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /** Matériel et engins : règles communes à l'écran Logistique et à la saisie hors-ligne. */
 class MaterielService
 {
-    public function __construct(private DepenseService $depenses) {}
-
     public static function reglesMaintenance(): array
     {
         return [
@@ -79,9 +76,6 @@ class MaterielService
                     'montant' => $data['cout'], 'mode_paiement' => 'especes', 'statut' => StatutDepense::EnAttente,
                     'saisi_par' => $auteur->id,
                 ]);
-                if (Gate::forUser($auteur)->allows('depenses.valider')) {
-                    $this->depenses->valider($depense, $auteur);
-                }
                 $depenseId = $depense->id;
             }
             $maintenance = $materiel->maintenances()->create([...collect($data)->only(['date_maintenance', 'type', 'description', 'cout'])->all(), 'depense_id' => $depenseId]);

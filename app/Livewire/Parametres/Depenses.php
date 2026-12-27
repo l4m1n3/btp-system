@@ -34,6 +34,12 @@ class Depenses extends Component
         $this->authorize('parametres.manage');
     }
 
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
+    {
+        $this->authorize('parametres.manage');
+    }
+
     public function editerCategorie(?int $id = null): void
     {
         $this->resetValidation();

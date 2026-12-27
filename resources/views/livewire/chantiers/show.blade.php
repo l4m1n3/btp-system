@@ -142,6 +142,7 @@
                                 <td class="text-right whitespace-nowrap">
                                     <a href="{{ route('chantiers.attachement', [$chantier, $a]) }}" wire:navigate class="link text-xs">Ouvrir</a>
                                     <a href="{{ route('pdf.attachement', [$chantier, $a]) }}" target="_blank" class="link ml-2 text-xs">PDF</a>
+                                    <a href="{{ route('export.attachement', [$chantier, $a]) }}" class="link ml-2 text-xs">Excel</a>
                                 </td>
                             </tr>
                         @empty
@@ -150,6 +151,28 @@
                     </tbody>
                 </table>
             </x-card>
+
+            @if ($devis->sites->isNotEmpty() || (! $devisVerrouille && auth()->user()->can('devis.manage')))
+                <x-card title="Sites d'exécution" class="mb-6">
+                    <div class="flex flex-wrap items-center gap-2 text-sm">
+                        @forelse ($devis->sites as $s)
+                            <span wire:key="s{{ $s->id }}" class="inline-flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-1.5 font-medium text-slate-700">{{ $s->nom }}
+                                @can('devis.manage')@unless ($devisVerrouille)<button type="button" wire:click="supprimerSite({{ $s->id }})" wire:confirm="Retirer le site « {{ $s->nom }} » ?" class="text-slate-500 hover:text-red-700" aria-label="Retirer {{ $s->nom }}">×</button>@endunless @endcan
+                            </span>
+                        @empty
+                            <p class="text-slate-500">Quantités saisies en cumul. Si ce devis couvre plusieurs sites, ajoutez-les : l'attachement aura une colonne par site et le cumul sera leur somme.</p>
+                        @endforelse
+                    </div>
+                    @can('devis.manage')
+                        @unless ($devisVerrouille)
+                            <form wire:submit="ajouterSite" class="mt-3 flex items-start gap-2">
+                                <x-field name="nouveauSite"><input wire:model="nouveauSite" class="form-input" maxlength="60" placeholder="Nom du site" aria-label="Nom du site"></x-field>
+                                <x-btn type="submit" variant="secondary">Ajouter</x-btn>
+                            </form>
+                        @endunless
+                    @endcan
+                </x-card>
+            @endif
 
             <x-card :title="'Devis — '.\Illuminate\Support\Str::limit($devis->intitule ?? $chantier->nom, 110)" :padding="false">
                 <x-slot:actions>
@@ -163,7 +186,12 @@
                 @if ($devis->fichier_source || $devisVerrouille)
                     <p class="border-b border-slate-100 px-5 py-2 text-xs text-slate-500">
                         @if ($devis->fichier_source)Importé depuis « {{ $devis->fichier_source }} » le {{ $devis->created_at->format('d/m/Y') }}.@endif
-                        @if ($devisVerrouille) Colonnes « réalisé » : attachement n°{{ $dernierValide->numero }} du {{ date_fr($dernierValide->date_attachement) }}. Le devis est figé depuis la validation d'un attachement.@endif
+                        @if ($dernierValide) Colonnes « réalisé » : attachement n°{{ $dernierValide->numero }} du {{ date_fr($dernierValide->date_attachement) }}.@endif @if ($devisVerrouille) Le devis est figé ; les quantités tiennent compte des avenants signés.@endif
+                    </p>
+                @endif
+                @if ($tvaMarche !== null)
+                    <p class="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-amber-50 px-5 py-2 text-xs text-amber-800">⚠ TVA du devis {{ $devis->tauxTvaTexte() }} %, TVA du marché {{ str_replace('.', ',', $tvaMarche) }} %.
+                        @can('devis.manage')<x-btn size="sm" variant="secondary" wire:click="changerTva('{{ $tvaMarche }}')">Reprendre la TVA du marché</x-btn>@endcan
                     </p>
                 @endif
                 <div class="max-h-[70vh] overflow-auto">
@@ -174,7 +202,7 @@
                                 @php $c = $calcul->ligne($l->id); $pad = 'padding-left: '.(($l->niveau - 1) * 0.75 + 1).'rem'; @endphp
                                 <tr wire:key="dl{{ $l->id }}" @class(['bg-slate-50 font-semibold text-slate-800' => ! $l->estPoste()])>
                                     <td class="whitespace-nowrap {{ $l->estPoste() ? 'text-slate-500' : '' }}">{{ $l->numero }}</td>
-                                    <td style="{{ $pad }}" title="{{ $l->description }}">{{ $l->estPoste() ? \Illuminate\Support\Str::limit($l->designation, 130) : $l->designation }}</td>
+                                    <td style="{{ $pad }}" title="{{ $l->description }}">{{ $l->estPoste() ? \Illuminate\Support\Str::limit($l->designation, 130) : $l->designation }}@if ($l->modifiee_par_avenant)<x-badge color="violet" class="ml-1">Avenant</x-badge>@endif</td>
                                     <td>{{ $l->unite }}</td>
                                     <td class="text-right tabular-nums">{{ $l->estPoste() ? ($l->estPm() ? 'PM' : $q3($l->quantite)) : '' }}</td>
                                     <td class="text-right tabular-nums">{{ $l->estPoste() ? ($l->prix_unitaire !== null ? fcfa($l->prix_unitaire, false) : '—') : '' }}</td>
@@ -189,7 +217,7 @@
                         <tfoot class="sticky bottom-0 bg-slate-100 text-sm font-semibold">
                             @php $tva = round($calcul->totalPrevu * (float) $devis->taux_tva / 100, 0); @endphp
                             <tr><td></td><td class="px-4 py-1.5">Total HT</td><td colspan="3"></td><td class="px-4 py-1.5 text-right tabular-nums">{{ fcfa($calcul->totalPrevu, false) }}</td><td></td><td class="px-4 py-1.5 text-right tabular-nums">{{ fcfa($calcul->totalRealise, false) }}</td><td class="px-4 py-1.5 text-right tabular-nums">{{ number_format($calcul->avancement(), 1, ',', ' ') }} %</td>@can('devis.manage')@unless ($devisVerrouille)<td></td>@endunless @endcan</tr>
-                            <tr class="font-normal"><td></td><td class="px-4 py-1.5">TVA {{ rtrim(rtrim(number_format($devis->taux_tva, 2, ',', ''), '0'), ',') }} %</td><td colspan="3"></td><td class="px-4 py-1.5 text-right tabular-nums">{{ fcfa($tva, false) }}</td><td colspan="3"></td>@can('devis.manage')@unless ($devisVerrouille)<td></td>@endunless @endcan</tr>
+                            <tr class="font-normal"><td></td><td class="px-4 py-1.5">TVA @can('devis.manage')<input type="text" inputmode="decimal" value="{{ $devis->tauxTvaTexte() }}" wire:key="tva{{ $devis->taux_tva }}" wire:change="changerTva($event.target.value)" class="form-input inline-block w-16 px-2 py-0.5 text-right" aria-label="Taux de TVA du devis">@else{{ $devis->tauxTvaTexte() }}@endcan %</td><td colspan="3"></td><td class="px-4 py-1.5 text-right tabular-nums">{{ fcfa($tva, false) }}</td><td colspan="3"></td>@can('devis.manage')@unless ($devisVerrouille)<td></td>@endunless @endcan</tr>
                             <tr><td></td><td class="px-4 py-1.5">Total TTC</td><td colspan="3"></td><td class="px-4 py-1.5 text-right tabular-nums">{{ fcfa($calcul->totalPrevu + $tva, false) }}</td><td colspan="3"></td>@can('devis.manage')@unless ($devisVerrouille)<td></td>@endunless @endcan</tr>
                         </tfoot>
                     </table>
@@ -288,6 +316,7 @@
                         @foreach ($parCategorie as $cat)
                             <tr><td class="py-2">{{ $cat->categorie }} <span class="text-xs text-slate-400">({{ $cat->nb }})</span></td><td class="py-2 text-right tabular-nums">{{ fcfa($cat->total) }}</td></tr>
                         @endforeach
+                        @if ($achatsStockes > 0)<tr><td class="py-2">Achats passés par le stock (déduits)</td><td class="py-2 text-right tabular-nums">− {{ fcfa($achatsStockes) }}</td></tr>@endif
                         <tr><td class="py-2">Matériaux sortis du stock</td><td class="py-2 text-right tabular-nums">{{ fcfa($totalMateriaux) }}</td></tr>
                         <tr class="font-semibold"><td class="py-2">Coût total engagé</td><td class="py-2 text-right tabular-nums">{{ fcfa($totalDepenses + $totalMateriaux) }}</td></tr>
                         <tr><td class="py-2 text-slate-500">Budget</td><td class="py-2 text-right tabular-nums text-slate-500">{{ fcfa($chantier->budget) }}</td></tr>

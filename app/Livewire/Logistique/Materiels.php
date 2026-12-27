@@ -8,8 +8,8 @@ use App\Livewire\Concerns\Notifie;
 use App\Models\Chantier;
 use App\Models\Materiel;
 use App\Services\MaterielService;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -48,6 +48,12 @@ class Materiels extends Component
     public bool $modalHistorique = false;
 
     public function mount(): void
+    {
+        $this->authorize('logistique.view');
+    }
+
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
     {
         $this->authorize('logistique.view');
     }

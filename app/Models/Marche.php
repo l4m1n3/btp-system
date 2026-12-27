@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 class Marche extends Model
 {
@@ -53,9 +54,38 @@ class Marche extends Model
         return $this->hasMany(Decompte::class)->orderBy('numero');
     }
 
+    public function avenants(): HasMany
+    {
+        return $this->hasMany(Avenant::class)->orderBy('numero');
+    }
+
+    /** Total HT des avenants signés (en plus ou en moins). */
+    public function getMontantAvenantsAttribute(): float
+    {
+        return (float) $this->avenants->filter->estSigne()->sum('montant_ht');
+    }
+
+    /** Montant HT du marché, avenants signés compris : plafond de facturation. */
+    public function getMontantTotalHtAttribute(): float
+    {
+        return (float) $this->montant_ht + $this->montant_avenants;
+    }
+
+    /** Fin prévue, prolongée par les avenants signés. */
+    public function getDateFinReviseeAttribute(): ?Carbon
+    {
+        return $this->date_fin_prevue?->copy()->addDays((int) $this->avenants->filter->estSigne()->sum('delai_jours'));
+    }
+
     public function getMontantTtcAttribute(): float
     {
-        return round((float) $this->montant_ht * (1 + (float) $this->taux_tva / 100), 2);
+        return round($this->montant_total_ht * (1 + (float) $this->taux_tva / 100), 2);
+    }
+
+    /** Net à payer proposé pour un décompte : TTC moins la retenue de garantie. */
+    public function netAPayer(float $ht): float
+    {
+        return round($ht * (1 + (float) $this->taux_tva / 100) * (1 - (float) $this->taux_retenue_garantie / 100));
     }
 
     /** Travaux facturés (décomptes non rejetés), HT. */
@@ -72,11 +102,11 @@ class Marche extends Model
     /** Reste à réaliser (HT). */
     public function getResteARealiserAttribute(): float
     {
-        return max(0, (float) $this->montant_ht - $this->montant_facture);
+        return max(0, $this->montant_total_ht - $this->montant_facture);
     }
 
     public function getTauxFacturationAttribute(): float
     {
-        return (float) $this->montant_ht > 0 ? round($this->montant_facture / (float) $this->montant_ht * 100, 1) : 0;
+        return $this->montant_total_ht > 0 ? round($this->montant_facture / $this->montant_total_ht * 100, 1) : 0;
     }
 }

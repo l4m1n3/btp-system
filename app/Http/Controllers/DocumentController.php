@@ -8,6 +8,7 @@ use App\Models\Bulletin;
 use App\Models\Chantier;
 use App\Models\Depense;
 use App\Models\PeriodePaie;
+use App\Services\Devis\ExportAttachement;
 use App\Services\Devis\ModeleDevis;
 use App\Support\FiltreDepenses;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -27,7 +28,7 @@ class DocumentController extends Controller
     public function bulletin(Bulletin $bulletin)
     {
         $this->authorize('paie.view');
-        $bulletin->load(['employe', 'periode', 'lignes', 'avances', 'chantier']);
+        $bulletin->load(['employe', 'periode', 'lignes', 'avances', 'chantier', 'imputations.chantier']);
 
         return Pdf::loadView('pdf.bulletin', ['b' => $bulletin])
             ->stream('bulletin-'.$bulletin->periode->mois.'-'.Str::slug($bulletin->employe->nom_complet).'.pdf');
@@ -36,7 +37,7 @@ class DocumentController extends Controller
     public function journalPaie(PeriodePaie $periode)
     {
         $this->authorize('paie.view');
-        $bulletins = $periode->bulletins()->with(['employe', 'chantier'])->get()->sortBy(fn ($b) => $b->employe->nom);
+        $bulletins = $periode->bulletins()->with(['employe', 'chantier', 'imputations.chantier'])->get()->sortBy(fn ($b) => $b->employe->nom);
 
         return Pdf::loadView('pdf.journal-paie', compact('periode', 'bulletins'))->setPaper('a4', 'landscape')
             ->stream('journal-paie-'.$periode->mois.'.pdf');
@@ -57,14 +58,33 @@ class DocumentController extends Controller
     {
         $this->authorize('chantier.voir', $chantier);
         abort_unless($attachement->chantier_id === $chantier->id, 404);
-        $chantier->load(['marche.client', 'devis.lignes']);
+        $chantier->load(['marche.client', 'devis.lignes', 'devis.sites']);
         abort_unless($chantier->devis, 404);
+        $chantier->devis->appliquerAvenants($attachement->avenantsPrisEnCompte());
         $precedent = $attachement->precedent();
         $calcul = $chantier->devis->calculer($attachement->quantites(), $precedent?->quantites() ?? []);
+        $details = $attachement->details();
 
-        return Pdf::loadView('pdf.attachement', compact('chantier', 'attachement', 'precedent', 'calcul'))
+        return Pdf::loadView('pdf.attachement', compact('chantier', 'attachement', 'precedent', 'calcul', 'details'))
             ->setPaper('a4', 'landscape')
             ->stream('attachement-'.$attachement->numero.'-'.Str::slug($chantier->code).'.pdf');
+    }
+
+    /** Attachement au format Excel, formules actives. */
+    public function exportAttachement(Chantier $chantier, Attachement $attachement, ExportAttachement $export)
+    {
+        $this->authorize('chantier.voir', $chantier);
+        abort_unless($attachement->chantier_id === $chantier->id, 404);
+        $chantier->load(['marche.client', 'devis.lignes', 'devis.sites']);
+        abort_unless($chantier->devis, 404);
+        $classeur = $export->generer($chantier, $attachement);
+
+        return response()->streamDownload(function () use ($classeur) {
+            (new XlsxWriter($classeur))->save('php://output');
+            $classeur->disconnectWorksheets();
+        }, 'attachement-'.$attachement->numero.'-'.Str::slug($chantier->code).'.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 
     public function depenses(Request $request)

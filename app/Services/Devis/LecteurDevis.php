@@ -14,7 +14,8 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  * variés (Qté / Qtté / Quantité / Quatité, « PU en chiffres », « Prix unitaire », « PU en lettres » ignoré…),
  * plusieurs devis dans une même feuille (un bloc par site), numérotation 0 / 2.1 / II.1 / « SÉRIE 1 »,
  * quantités « PM », sous-lignes sans numéro, descriptions sur la ligne suivante, sous-totaux / TVA / TTC
- * ignorés (recalculés), colonne « Qté réalisée » (attachement), formules liées à d'autres classeurs
+ * ignorés (recalculés), colonne « Qté réalisée » (attachement), colonnes « Qté exécutée <site> » (une par site)
+ * avec « Qté cumulée exécutée », remarques en marge, formules liées à d'autres classeurs
  * (on lit la dernière valeur calculée enregistrée dans le fichier).
  *
  * Résultat : une liste de blocs, chacun = un devis potentiel.
@@ -24,6 +25,8 @@ class LecteurDevis
     private const MAX_LIGNES = 5000;
 
     private const MAX_COLONNES = 26;
+
+    private const REALISE = '/^(q|qté|qtt|quant).*(r[ée]alis|ex[ée]cut)/u';
 
     /** @return list<array<string,mixed>> */
     public function lire(string $chemin): array
@@ -70,6 +73,7 @@ class LecteurDevis
             $bloc['feuille'] = $feuille->getTitle();
             $bloc['titre'] = $this->titreBloc($grille, $e['ligne'], $entetes[$i - 1]['ligne'] ?? 0, $feuille->getTitle()) ?? $feuille->getTitle();
             $bloc['ligne_entete'] = $e['ligne'];
+            $bloc['date_attachement'] = $this->dateAttachement($grille, $e['ligne'], $entetes[$i - 1]['ligne'] ?? 0);
             $blocs[] = $bloc;
         }
 
@@ -170,7 +174,7 @@ class LecteurDevis
         $col = [
             'designation' => $des,
             'quantite' => $trouver('/^(q\.?\s?t|qté|qtt|quant|quat)/u', '/r[ée]alis|ex[ée]cut/u'),
-            'realise' => $trouver('/^(q|qté|qtt|quant).*(r[ée]alis|ex[ée]cut)/u'),
+            'realise' => $trouver(self::REALISE),
             'unite' => $trouver('/^(u\.?|unit[ée]s?)(\s|$)/u'),
             'pu' => $trouver('/(\bp\.?\s?u\b|prix\s+unit|unitaire)/u', '/lettre/u'),
             'montant' => $trouver('/(montant|prix\s*total|\bp\.?\s?t\.?t\.?l|^total|prix total)/u', '/r[ée]alis/u'),
@@ -188,6 +192,24 @@ class LecteurDevis
                 }
             }
         }
+        // Attachement multi-sites : « Qté exécutée Illatunfa », « Qté exécutée Irrigan », « Qté cumulée exécutée ».
+        $cumul = $trouver('/^(q|qté|qtt|quant).*cumul/u');
+        $sites = [];
+        foreach ($textes as $c => $t) {
+            if ($c !== $cumul && preg_match(self::REALISE, $t)) {
+                $nom = $this->nomSite(trim(($ligne[$c] ?? '').' '.($deuxLignes ? ($suivante[$c] ?? '') : '')));
+                if ($nom !== null && ! in_array($nom, $sites, true)) {
+                    $sites[$c] = $nom;
+                }
+            }
+        }
+        $col['sites'] = count($sites) > 1 || ($sites && $cumul !== null) ? $sites : [];
+        if ($cumul !== null || $col['sites']) {
+            $col['realise'] = $cumul; // à défaut de cumul : somme des sites
+        }
+        // Remarques : colonne « Observations », sinon le texte écrit en marge à droite du tableau.
+        $col['observation'] = $trouver('/^(observation|remarque|commentaire)/u');
+        $col['marge'] = max(array_keys($textes));
         $col['numero'] ??= $des > 1 ? $des - 1 : null;
         $col['fin_entete'] = $deuxLignes ? $r + 1 : $r;
 
@@ -203,6 +225,7 @@ class LecteurDevis
         $ferme = false;
         $avert = [];
         $dernierType = null;
+        $cumulsCorriges = [];
 
         for ($r = $col['fin_entete'] + 1; $r <= $fin; $r++) {
             $cells = $grille[$r] ?? [];
@@ -261,6 +284,17 @@ class LecteurDevis
                     }
                 }
                 $parent = $pile ? end($pile)[0] : null;
+                $parSite = [];
+                foreach ($col['sites'] as $c => $nom) {
+                    if (($qs = $this->nombre($cells[$c] ?? null)) !== null) {
+                        $parSite[$nom] = $qs;
+                    }
+                }
+                $somme = CalculDevis::sommeSites($parSite);
+                $realise = $col['realise'] ? $this->nombre($cells[$col['realise']] ?? null) : null;
+                if ($realise !== null && $somme !== null && abs($realise - $somme) > 1e-6) {
+                    $cumulsCorriges[] = $num ?? $des;
+                }
                 $lignes[] = [
                     'type' => 'poste',
                     'niveau' => ($pile ? end($pile)[1] : 0) + 1,
@@ -273,7 +307,9 @@ class LecteurDevis
                     'pm' => $q['pm'] || ($q['valeur'] === null),
                     'prix_unitaire' => $pu,
                     'montant_fichier' => $montant,
-                    'quantite_realisee' => $col['realise'] ? $this->nombre($cells[$col['realise']] ?? null) : null,
+                    'quantite_realisee' => $realise ?? $somme,
+                    'quantites_sites' => $parSite,
+                    'observation' => $this->observation($cells, $col),
                     'ligne' => $r,
                 ];
                 $dernierType = 'poste';
@@ -350,6 +386,10 @@ class LecteurDevis
             $avert[] = 'Le total HT du fichier (' . number_format($totalFichier, 0, ',', ' ') . ') diffère du total recalculé (' . number_format($totalCalcule, 0, ',', ' ') . ').';
         }
 
+        if ($cumulsCorriges) {
+            $avert[] = 'Qté cumulée du fichier ≠ somme des sites pour '.implode(', ', $cumulsCorriges).' : la valeur du fichier est conservée.';
+        }
+
         $realises = array_filter($postes, fn($p) => $p['quantite_realisee'] !== null);
 
         return [
@@ -359,7 +399,51 @@ class LecteurDevis
             'total_fichier' => $totalFichier,
             'avertissements' => $avert,
             'a_quantites_realisees' => count($realises) > 0,
+            'sites' => array_values($col['sites']),
         ];
+    }
+
+    /** « Qté exécutée Illatunfa » → « Illatunfa » ; null si la colonne ne désigne pas un site. */
+    private function nomSite(string $entete): ?string
+    {
+        $nom = preg_replace(['/^q\S*\s*/iu', '/(r[ée]alis|ex[ée]cut)\S*/iu', '/\([^)]*\)/u'], ' ', $entete);
+        $nom = trim(preg_replace('/\s+/u', ' ', $nom), " \t-:/.");
+        $nom = trim(preg_replace('/^[–—]+|[–—]+$/u', '', $nom));
+        if ($nom === '' || preg_match('/pr[ée]c[ée]d|ant[ée]rieur|p[ée]riode|\bmois\b|cumul|total|attachement|d[ée]compte|actuel|pr[ée]sent|restant|^%$/iu', $nom)) {
+            return null;
+        }
+
+        return mb_substr($nom, 0, 60);
+    }
+
+    private function observation(array $cells, array $col): ?string
+    {
+        if ($col['observation'] !== null) {
+            return $this->texte($cells[$col['observation']] ?? null);
+        }
+        foreach ($cells as $c => $v) {
+            if ($c > $col['marge'] && is_string($v) && $this->nombre($v) === null) {
+                return $this->texte($v);
+            }
+        }
+
+        return null;
+    }
+
+    /** « Date de l'attachement : 30/11/2026 » au-dessus du tableau ; ignorée si elle est dans le futur. */
+    private function dateAttachement(array $grille, int $entete, int $limite): ?string
+    {
+        for ($r = $entete - 1; $r > $limite; $r--) {
+            foreach ($grille[$r] ?? [] as $v) {
+                if (is_string($v) && preg_match('/date.*attachement\D*(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/iu', $v, $m) && checkdate((int) $m[2], (int) $m[1], (int) $m[3])) {
+                    $date = sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
+
+                    return $date <= now()->toDateString() ? $date : null;
+                }
+            }
+        }
+
+        return null;
     }
 
     /** Supprime les titres sans aucun poste en dessous (« RÉCAPITULATIF », intitulés orphelins). */
@@ -400,6 +484,8 @@ class LecteurDevis
                 }
             }
         }
+        // « ATTACHEMENT N° 01 — LOT 6 : … » : on garde l'intitulé des travaux.
+        $candidats = array_map(fn ($c) => preg_replace('/^attachement\s*n\s*[°ºo]?\s*\d+\s*[—–:\-]\s*(?=\S)/iu', '', $c), $candidats);
         foreach ($candidats as $c) {
             if (preg_match('/lot\s*\d|localit|site|travaux|construction|r[ée]alisation|r[ée]habilitation|am[ée]nagement|option/iu', $c)) {
                 return mb_strimwidth($c, 0, 250, '…');

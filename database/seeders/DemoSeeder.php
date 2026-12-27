@@ -28,6 +28,9 @@ class DemoSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->isProduction()) {
+            throw new \RuntimeException('Les comptes de démonstration (mot de passe « password ») sont interdits en production.');
+        }
         mt_srand(2026);
         $this->call(ReferentielSeeder::class);
 

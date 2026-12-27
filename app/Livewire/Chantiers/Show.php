@@ -2,10 +2,14 @@
 
 namespace App\Livewire\Chantiers;
 
+use App\Enums\StatutDecompte;
 use App\Enums\StatutDepense;
 use App\Enums\StatutTache;
 use App\Livewire\Concerns\Notifie;
+use App\Models\AttachementLigne;
 use App\Models\Chantier;
+use App\Models\Decompte;
+use App\Models\Devis;
 use App\Models\DevisLigne;
 use App\Models\Tache;
 use App\Services\Devis\CalculDevis;
@@ -33,6 +37,9 @@ class Show extends Component
     /** @var array<int,int> avancements saisis en ligne : tache_id => % */
     public array $avancements = [];
 
+    // Devis : sites d'exécution
+    public string $nouveauSite = '';
+
     // Devis : correction d'une ligne
     public bool $modalLigne = false;
 
@@ -45,6 +52,12 @@ class Show extends Component
         $this->authorize('chantier.voir', $chantier);
         $this->chantier = $chantier;
         $this->chargerAvancements();
+    }
+
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
+    {
+        $this->authorize('chantier.voir', $this->chantier);
     }
 
     private function chargerAvancements(): void
@@ -128,7 +141,7 @@ class Show extends Component
         $devis = $this->chantier->devis;
         abort_unless($devis && $ligne->devis_id === $devis->id, 404);
         if ($devis->estVerrouille()) {
-            $this->erreur('Un attachement a été validé : le devis ne peut plus être modifié.');
+            $this->erreur('Un attachement est validé ou un avenant signé : le devis ne peut plus être modifié. Passez par un avenant.');
 
             return;
         }
@@ -168,11 +181,85 @@ class Show extends Component
         $this->succes('Ligne du devis modifiée.');
     }
 
+    /** La TVA reste corrigeable tant qu'aucun décompte ne s'appuie sur ce devis. */
+    public function changerTva($taux): void
+    {
+        $this->authorize('devis.manage');
+        $devis = $this->chantier->devis;
+        abort_unless($devis, 404);
+        $taux = CalculDevis::nombre($taux);
+        if ($taux === null || $taux < 0 || $taux > 100) {
+            $this->erreur('Taux de TVA invalide.');
+
+            return;
+        }
+        if (Decompte::where('statut', '!=', StatutDecompte::Rejete)->whereHas('attachement', fn ($q) => $q->where('chantier_id', $this->chantier->id))->exists()) {
+            $this->erreur('Un décompte s\'appuie sur ce devis : la TVA ne peut plus être modifiée.');
+
+            return;
+        }
+        $devis->update(['taux_tva' => $taux]);
+        $this->succes('TVA du devis : '.$devis->tauxTvaTexte().' %.');
+    }
+
+    /** Site ajouté au devis : une colonne de saisie de plus dans les attachements. */
+    public function ajouterSite(): void
+    {
+        $devis = $this->devisModifiable();
+        if (! $devis) {
+            return;
+        }
+        $this->nouveauSite = trim($this->nouveauSite);
+        $this->validate(['nouveauSite' => [
+            'required', 'string', 'max:60', Rule::unique('devis_sites', 'nom')->where('devis_id', $devis->id),
+        ]], ['nouveauSite.unique' => 'Ce site existe déjà.'], ['nouveauSite' => 'nom du site']);
+        $devis->sites()->create(['nom' => $this->nouveauSite, 'ordre' => (int) $devis->sites()->max('ordre') + 1]);
+        $this->nouveauSite = '';
+        $this->succes('Site ajouté.');
+    }
+
+    public function supprimerSite(int $siteId): void
+    {
+        $devis = $this->devisModifiable();
+        if (! $devis) {
+            return;
+        }
+        $utilise = AttachementLigne::whereHas('attachement', fn ($q) => $q->where('chantier_id', $this->chantier->id))
+            ->whereNotNull('quantites_sites')->get()
+            ->contains(fn ($l) => (float) ($l->quantites_sites[$siteId] ?? 0) != 0.0);
+        if ($utilise) {
+            $this->erreur('Des quantités sont saisies pour ce site : videz-les d\'abord dans l\'attachement.');
+
+            return;
+        }
+        $devis->sites()->whereKey($siteId)->delete();
+        $this->succes('Site retiré.');
+    }
+
+    private function devisModifiable(): ?Devis
+    {
+        $this->authorize('devis.manage');
+        $devis = $this->chantier->devis;
+        abort_unless($devis, 404);
+        if ($devis->estVerrouille()) {
+            $this->erreur('Un attachement est validé ou un avenant signé : les sites ne peuvent plus être modifiés.');
+
+            return null;
+        }
+
+        return $devis;
+    }
+
     public function supprimerDevis(): void
     {
         $this->authorize('devis.manage');
         if ($this->chantier->attachements()->exists()) {
             $this->erreur('Supprimez d\'abord les attachements de ce chantier.');
+
+            return;
+        }
+        if ($this->chantier->devis?->avenantLignes()->exists()) {
+            $this->erreur('Un avenant modifie ce devis : retirez d\'abord ses lignes.');
 
             return;
         }
@@ -194,7 +281,8 @@ class Show extends Component
             $data += [
                 'parCategorie' => $parCategorie,
                 'materiaux' => $materiaux,
-                'totalDepenses' => (float) $parCategorie->sum('total'),
+                'achatsStockes' => $achatsStockes = $c->achatsStockes(),
+                'totalDepenses' => (float) $parCategorie->sum('total') - $achatsStockes,
                 'totalMateriaux' => $materiaux->sum(fn ($m) => $m->valeur),
                 'enAttente' => (float) $c->depenses()->where('statut', StatutDepense::EnAttente)->sum('montant'),
                 'parTache' => $c->depenses()->validees()->whereNotNull('tache_id')->selectRaw('tache_id, SUM(montant) as total')->groupBy('tache_id')->pluck('total', 'tache_id'),
@@ -204,7 +292,7 @@ class Show extends Component
             $data['depenses'] = $c->depenses()->with(['categorie', 'tache', 'fournisseur'])->latest('date_depense')->latest('id')->limit(200)->get();
         }
         if ($this->onglet === 'devis') {
-            $devis = $c->devis()->with('lignes')->first();
+            $devis = $c->devis()->with('sites')->first()?->setRelation('chantier', $c)->appliquerAvenants();
             $attachements = $c->attachements()->with('validePar')->get();
             $dernier = $attachements->filter->estValide()->sortByDesc('numero')->first();
             $data += [
@@ -212,7 +300,8 @@ class Show extends Component
                 'attachements' => $attachements,
                 'dernierValide' => $dernier,
                 'calcul' => $devis?->calculer($dernier?->quantites() ?? []),
-                'devisVerrouille' => $dernier !== null,
+                'devisVerrouille' => (bool) $devis?->estVerrouille(),
+                'tvaMarche' => $devis?->tauxTvaMarcheDifferent(),
                 'brouillon' => $attachements->first(fn ($a) => ! $a->estValide()),
             ];
         }

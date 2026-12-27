@@ -8,7 +8,6 @@ use App\Models\Article;
 use App\Models\Chantier;
 use App\Models\Conge;
 use App\Models\Depense;
-use App\Models\Employe;
 use App\Models\Materiel;
 use App\Models\Pointage;
 use App\Models\RapportJournalier;
@@ -98,13 +97,13 @@ class SyncService
                 $this->refuser(403, "Vous n'êtes pas autorisé à pointer le siège.");
             }
             $chantier = null;
-            $ids = Employe::actifs()->whereNull('chantier_id')->pluck('id')->all();
+            $ids = Pointage::employesDuJour(null, $payload['date'] ?? null)->pluck('id')->all();
         } else {
             $chantier = Chantier::visiblePour($user)->actifs()->find($payload['chantier_id'] ?? null);
             if (! $chantier) {
                 $this->refuser(403, "Ce chantier n'est pas (ou plus) accessible pour le pointage.");
             }
-            $ids = $chantier->employes()->actifs()->pluck('id')->all();
+            $ids = Pointage::employesDuJour($chantier->id, $payload['date'] ?? null)->pluck('id')->all();
         }
 
         $data = Validator::make($payload, [
@@ -114,7 +113,7 @@ class SyncService
             'pointages.*.present' => 'required|boolean',
             'pointages.*.heures_sup' => 'nullable|numeric|between:0,12',
             'pointages.*.observation' => 'nullable|string|max:255',
-        ], ['pointages.*.employe_id.in' => "Un employé n'est plus affecté ici."])->validate();
+        ], ['pointages.*.employe_id.in' => "Un employé n'est plus affecté ici, ou il est déjà pointé ailleurs ce jour-là."])->validate();
 
         DB::transaction(function () use ($data, $chantier, $user) {
             foreach ($data['pointages'] as $p) {
@@ -243,12 +242,13 @@ class SyncService
             'quantite' => 'required|numeric|gt:0',
             'prix_unitaire' => 'required|numeric|min:0',
             'fournisseur_id' => 'nullable|exists:fournisseurs,id',
+            'creer_achat' => 'nullable|boolean',
             'date_mouvement' => 'required|date|before_or_equal:today',
             'reference' => 'nullable|string|max:100',
             'observation' => 'nullable|string|max:255',
         ])->validate();
         $article = Article::findOrFail($data['article_id']);
-        $this->stock->entree($article, (float) $data['quantite'], (float) $data['prix_unitaire'], $this->attributsMouvement($data, $user));
+        $this->stock->receptionner($article, (float) $data['quantite'], (float) $data['prix_unitaire'], $this->attributsMouvement($data, $user), $user, ! empty($data['creer_achat']) ? 'nouveau' : 'aucun');
 
         return ['message' => "Entrée de {$data['quantite']} {$article->unite} de « {$article->designation} »."];
     }

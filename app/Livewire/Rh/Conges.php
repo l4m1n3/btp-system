@@ -9,7 +9,6 @@ use App\Models\Conge;
 use App\Models\Employe;
 use App\Services\RhService;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -31,6 +30,12 @@ class Conges extends Component
     public array $form = [];
 
     public function mount(): void
+    {
+        $this->authorize('rh.view');
+    }
+
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
     {
         $this->authorize('rh.view');
     }
@@ -66,14 +71,26 @@ class Conges extends Component
     {
         $this->authorize('rh.manage');
         abort_unless($conge->statut === StatutConge::Demande, 422);
-        app(RhService::class)->traiterConge($conge, $decision === 'approuve', auth()->user());
+        try {
+            app(RhService::class)->traiterConge($conge, $decision === 'approuve', auth()->user());
+        } catch (ValidationException $e) {
+            $this->erreur($e->validator->errors()->first());
+
+            return;
+        }
         $this->succes($decision === 'approuve' ? 'Congé approuvé.' : 'Congé refusé.');
     }
 
     public function supprimer(Conge $conge): void
     {
         $this->authorize('rh.manage');
-        $conge->delete();
+        try {
+            $conge->delete();
+        } catch (ValidationException $e) {
+            $this->erreur($e->validator->errors()->first());
+
+            return;
+        }
         $this->succes('Supprimé.');
     }
 

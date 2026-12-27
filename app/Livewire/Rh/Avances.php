@@ -29,6 +29,12 @@ class Avances extends Component
         $this->authorize('rh.view');
     }
 
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
+    {
+        $this->authorize('rh.view');
+    }
+
     public function creer(): void
     {
         $this->authorize('rh.manage');

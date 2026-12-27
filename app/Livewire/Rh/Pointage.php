@@ -4,7 +4,7 @@ namespace App\Livewire\Rh;
 
 use App\Livewire\Concerns\Notifie;
 use App\Models\Chantier;
-use App\Models\Employe;
+use App\Models\PeriodePaie;
 use App\Models\Pointage as PointageModel;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Title;
@@ -38,6 +38,12 @@ class Pointage extends Component
         $this->charger();
     }
 
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
+    {
+        $this->authorize('pointage.saisir');
+    }
+
     public function updatedChantier(): void
     {
         $this->charger();
@@ -58,13 +64,13 @@ class Pointage extends Component
         if ($this->chantier === 'siege') {
             abort_unless(auth()->user()->voitTousLesChantiers(), 403);
 
-            return Employe::actifs()->whereNull('chantier_id')->orderBy('nom')->get();
+            return PointageModel::employesDuJour(null, $this->date);
         }
         if (! $this->chantier || ! $this->chantiers()->has((int) $this->chantier)) {
             return collect();
         }
 
-        return Employe::actifs()->where('chantier_id', $this->chantier)->orderBy('nom')->get();
+        return PointageModel::employesDuJour((int) $this->chantier, $this->date);
     }
 
     private function charger(): void
@@ -122,6 +128,7 @@ class Pointage extends Component
         return view('livewire.rh.pointage', [
             'chantiers' => $this->chantiers(),
             'employes' => $this->employes()->keyBy('id'),
+            'cloturee' => PeriodePaie::where('mois', substr($this->date, 0, 7))->first()?->estCloturee() ?? false,
             'dejaSaisi' => PointageModel::whereIn('employe_id', array_keys($this->lignes))->whereDate('date_pointage', $this->date)->exists(),
         ]);
     }

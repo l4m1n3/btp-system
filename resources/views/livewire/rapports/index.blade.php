@@ -67,6 +67,6 @@
                 </tbody>
             </table>
         </div>
-        <p class="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">Les matériaux sortis du stock sont comptés dans le coût des chantiers ; leur achat figure dans les dépenses (interne « achats pour stock » ou chantier). Pour la trésorerie, seules les dépenses comptent.</p>
+        <p class="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">Les matériaux sortis du stock sont comptés dans le coût des chantiers ; leur achat, rattaché à l'entrée en stock, n'est pas compté une deuxième fois. Pour la trésorerie, seules les dépenses comptent.</p>
     </x-card>
 </div>

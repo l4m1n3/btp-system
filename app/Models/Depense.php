@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 class Depense extends Model
 {
@@ -16,8 +18,8 @@ class Depense extends Model
 
     protected $fillable = [
         'portee', 'chantier_id', 'tache_id', 'categorie_id', 'fournisseur_id', 'date_depense', 'libelle',
-        'montant', 'mode_paiement', 'reference_piece', 'justificatif', 'statut', 'saisi_par',
-        'valide_par', 'valide_le', 'motif_rejet', 'source_type', 'source_id',
+        'montant', 'mode_paiement', 'reference_piece', 'justificatif', 'statut', 'saisi_par', 'modifie_par',
+        'valide_par', 'valide_le', 'motif_rejet', 'source_type', 'source_id', 'cle_source',
     ];
 
     protected function casts(): array
@@ -60,6 +62,33 @@ class Depense extends Model
     public function validePar(): BelongsTo
     {
         return $this->belongsTo(User::class, 'valide_par');
+    }
+
+    /** Entrées en stock correspondant à cet achat. */
+    public function entreesStock(): HasMany
+    {
+        return $this->hasMany(MouvementStock::class);
+    }
+
+    /** Part de l'achat passée par le stock (elle est comptée au chantier à la sortie, pas à l'achat). */
+    public function getPartStockAttribute(): float
+    {
+        return min((float) $this->montant, (float) $this->entreesStock->sum(fn (MouvementStock $m) => $m->valeur));
+    }
+
+    /**
+     * Dépenses de chantier validées dont les matériaux sont passés par le stock : montant à déduire
+     * du coût pour ne pas compter deux fois l'achat et la sortie.
+     *
+     * @return Collection<int,float> chantier_id => montant
+     */
+    public static function achatsStockes(?int $chantierId = null, ?string $du = null, ?string $au = null): Collection
+    {
+        return self::validees()->whereNotNull('chantier_id')->whereHas('entreesStock')->with('entreesStock')
+            ->when($chantierId, fn ($q) => $q->where('chantier_id', $chantierId))
+            ->when($du, fn ($q) => $q->where('date_depense', '>=', $du))
+            ->when($au, fn ($q) => $q->where('date_depense', '<=', $au))
+            ->get()->groupBy('chantier_id')->map(fn ($g) => (float) $g->sum(fn (Depense $d) => $d->part_stock));
     }
 
     public function scopeValidees(Builder $query): Builder

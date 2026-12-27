@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api;
+use App\Http\Middleware\CompteActif;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -10,7 +11,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [Api\AuthController::class, 'login'])->middleware('throttle:10,1');
 
-Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
+Route::middleware(['auth:sanctum', CompteActif::class, 'throttle:120,1'])->group(function () {
     Route::get('/me', [Api\AuthController::class, 'me']);
     Route::post('/logout', [Api\AuthController::class, 'logout']);
 

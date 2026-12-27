@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -66,6 +67,12 @@ class Index extends Component
         if (request()->boolean('nouveau')) {
             $this->creer();
         }
+    }
+
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
+    {
+        $this->authorize('depenses.view');
     }
 
     public function updating($name): void
@@ -137,25 +144,36 @@ class Index extends Component
         $service->enregistrer($data, auth()->user(), $this->justificatif, $depense);
         $this->modal = false;
         $this->justificatif = null;
-        $this->succes($depense ? 'Dépense modifiée.' : 'Dépense enregistrée.');
+        $this->succes($depense ? 'Dépense modifiée.' : 'Dépense enregistrée : une autre personne doit la valider.');
     }
 
     public function valider(Depense $depense, DepenseService $service): void
     {
         $this->authorize('depenses.valider');
-        $service->valider($depense, auth()->user());
+        try {
+            $service->valider($depense, auth()->user());
+        } catch (ValidationException $e) {
+            $this->erreur($e->validator->errors()->first());
+
+            return;
+        }
         $this->succes('Dépense validée.');
     }
 
     public function validerSelection(DepenseService $service): void
     {
         $this->authorize('depenses.valider');
-        $n = 0;
+        $n = $bloquees = 0;
         foreach ($this->requete()->where('statut', StatutDepense::EnAttente)->get() as $d) {
+            if (DepenseService::blocageValidation($d, auth()->user())) {
+                $bloquees++;
+
+                continue;
+            }
             $service->valider($d, auth()->user());
             $n++;
         }
-        $this->succes("$n dépense(s) validée(s).");
+        $this->succes("$n dépense(s) validée(s).".($bloquees ? " $bloquees non validée(s) : saisie par vous, au-dessus de votre plafond ou sans justificatif." : ''));
     }
 
     public function demanderRejet(int $id): void

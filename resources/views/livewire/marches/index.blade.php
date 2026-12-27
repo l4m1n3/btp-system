@@ -27,9 +27,9 @@
                             <td class="whitespace-nowrap"><a href="{{ route('marches.show', $m) }}" wire:navigate class="link">{{ $m->reference }}</a></td>
                             <td class="max-w-xs"><div class="truncate">{{ $m->intitule }}</div><div class="text-xs text-slate-500">{{ $m->domaine->label() }}{{ $m->localisation ? ' · '.$m->localisation : '' }}</div></td>
                             <td>{{ $m->client->nom }}</td>
-                            <td class="text-right tabular-nums whitespace-nowrap">{{ fcfa($m->montant_ht) }}</td>
+                            <td class="text-right tabular-nums whitespace-nowrap">{{ fcfa($m->montant_total_ht) }}@if ($m->montant_avenants != 0)<div class="text-xs text-slate-500">avenants compris</div>@endif</td>
                             <td><x-progress :value="$m->taux_facturation" /></td>
-                            <td class="whitespace-nowrap">{{ date_fr($m->date_fin_prevue) }}</td>
+                            <td class="whitespace-nowrap">{{ date_fr($m->date_fin_revisee) }}</td>
                             <td><x-badge :value="$m->statut" /></td>
                         </tr>
                     @empty

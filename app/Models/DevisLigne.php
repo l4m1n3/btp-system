@@ -15,7 +15,7 @@ class DevisLigne extends Model
     protected $table = 'devis_lignes';
 
     protected $fillable = [
-        'devis_id', 'parent_id', 'type', 'niveau', 'numero', 'designation', 'description',
+        'devis_id', 'avenant_id', 'parent_id', 'type', 'niveau', 'numero', 'designation', 'description',
         'unite', 'quantite', 'prix_unitaire', 'ordre',
     ];
 

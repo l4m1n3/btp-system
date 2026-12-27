@@ -28,6 +28,12 @@ class Index extends Component
         $this->authorize('marches.view');
     }
 
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
+    {
+        $this->authorize('marches.view');
+    }
+
     public function updatedRecherche(): void
     {
         $this->resetPage();

@@ -30,6 +30,12 @@ class Utilisateurs extends Component
         $this->authorize('users.manage');
     }
 
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
+    {
+        $this->authorize('users.manage');
+    }
+
     public function editer(?int $id = null): void
     {
         $this->resetValidation();

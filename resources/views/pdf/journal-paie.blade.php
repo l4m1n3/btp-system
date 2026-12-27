@@ -7,7 +7,7 @@
     <tbody>
         @foreach ($bulletins as $b)
             <tr>
-                <td>{{ $b->employe->matricule }}</td><td>{{ $b->employe->nom_complet }}</td><td>{{ $b->chantier?->nom ?? 'Siège' }}</td>
+                <td>{{ $b->employe->matricule }}</td><td>{{ $b->employe->nom_complet }}</td><td>{{ $b->ventilation()->map(fn ($v) => $v['nom'].($v['jours'] !== null ? ' ('.$v['jours'].' j)' : ''))->join(', ') }}</td>
                 <td class="r">{{ (float) $b->jours_travailles }}</td><td class="r">{{ fcfa($b->salaire_du, false) }}</td><td class="r">{{ fcfa($b->montant_heures_sup, false) }}</td>
                 <td class="r">{{ fcfa($b->total_primes, false) }}</td><td class="r b">{{ fcfa($b->salaire_brut, false) }}</td><td class="r">{{ fcfa($b->total_avances, false) }}</td>
                 <td class="r">{{ fcfa($b->total_retenues, false) }}</td><td class="r b">{{ fcfa($b->net_a_payer, false) }}</td><td>{{ $b->paye ? 'Oui' : '' }}</td>

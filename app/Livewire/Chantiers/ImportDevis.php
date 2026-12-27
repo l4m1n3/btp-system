@@ -39,6 +39,13 @@ class ImportDevis extends Component
         $this->chantier = $chantier;
     }
 
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
+    {
+        $this->authorize('chantier.voir', $this->chantier);
+        $this->authorize('devis.manage');
+    }
+
     public function updatedFichier(): void
     {
         $this->validate(['fichier' => 'required|file|max:10240'], [], ['fichier' => 'fichier']);

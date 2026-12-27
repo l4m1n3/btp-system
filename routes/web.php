@@ -26,6 +26,7 @@ Route::middleware('auth')->group(function () {
     // Marchés et clients
     Route::get('/marches', Livewire\Marches\Index::class)->name('marches.index');
     Route::get('/marches/{marche}', Livewire\Marches\Show::class)->name('marches.show');
+    Route::get('/marches/{marche}/avenants/{avenant}', Livewire\Marches\Avenant::class)->name('marches.avenant');
     Route::get('/clients', Livewire\Clients\Index::class)->name('clients.index');
 
     // Chantiers
@@ -60,6 +61,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/paie/{periode}/journal', [DocumentController::class, 'journalPaie'])->name('pdf.journal-paie');
         Route::get('/chantiers/{chantier}/situation', [DocumentController::class, 'chantier'])->name('pdf.chantier');
         Route::get('/chantiers/{chantier}/attachements/{attachement}', [DocumentController::class, 'attachement'])->name('pdf.attachement');
+        Route::get('/chantiers/{chantier}/attachements/{attachement}/excel', [DocumentController::class, 'exportAttachement'])->name('export.attachement');
         Route::get('/chantiers/{chantier}/modele-devis.xlsx', [DocumentController::class, 'modeleDevis'])->name('chantiers.devis.modele');
         Route::get('/depenses.pdf', [DocumentController::class, 'depenses'])->name('pdf.depenses');
         Route::get('/depenses.xlsx', [DocumentController::class, 'exportDepenses'])->name('export.depenses');

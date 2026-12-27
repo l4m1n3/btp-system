@@ -37,7 +37,17 @@ class Stock extends Component
 
     public array $mouvement = [];
 
+    public bool $modalRattachement = false;
+
+    public array $rattachement = [];
+
     public function mount(): void
+    {
+        $this->authorize('logistique.view');
+    }
+
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
     {
         $this->authorize('logistique.view');
     }
@@ -85,7 +95,7 @@ class Stock extends Component
         $this->resetValidation();
         $this->mouvement = [
             'type' => $type, 'article_id' => $articleId ?? '', 'quantite' => '', 'prix_unitaire' => '',
-            'chantier_id' => '', 'fournisseur_id' => '', 'date_mouvement' => now()->toDateString(), 'reference' => '', 'observation' => '',
+            'chantier_id' => '', 'fournisseur_id' => '', 'achat' => '', 'depense_id' => '', 'date_mouvement' => now()->toDateString(), 'reference' => '', 'observation' => '',
         ];
         $this->modalMouvement = true;
     }
@@ -103,11 +113,14 @@ class Stock extends Component
             'mouvement.prix_unitaire' => $type === TypeMouvement::Entree ? 'required|numeric|min:0' : 'nullable',
             'mouvement.chantier_id' => $type === TypeMouvement::Sortie ? ['required', Rule::in($chantiersAutorises)] : 'nullable',
             'mouvement.fournisseur_id' => 'nullable|exists:fournisseurs,id',
+            'mouvement.achat' => $type === TypeMouvement::Entree ? 'required|in:nouveau,existant,aucun' : 'nullable',
+            'mouvement.depense_id' => $type === TypeMouvement::Entree ? 'nullable|required_if:mouvement.achat,existant' : 'nullable',
             'mouvement.date_mouvement' => 'required|date|before_or_equal:today',
             'mouvement.reference' => 'nullable|string|max:100',
             'mouvement.observation' => 'nullable|string|max:255',
         ], ['mouvement.chantier_id.in' => 'Chantier non autorisé ou inactif.'], [
             'mouvement.article_id' => 'article', 'mouvement.quantite' => 'quantité', 'mouvement.prix_unitaire' => 'prix unitaire', 'mouvement.chantier_id' => 'chantier',
+            'mouvement.achat' => 'achat', 'mouvement.depense_id' => 'dépense',
         ]);
 
         $m = $this->mouvement;
@@ -119,7 +132,7 @@ class Stock extends Component
         ];
         try {
             match ($type) {
-                TypeMouvement::Entree => $stock->entree($article, (float) $m['quantite'], (float) $m['prix_unitaire'], $attributs),
+                TypeMouvement::Entree => $stock->receptionner($article, (float) $m['quantite'], (float) $m['prix_unitaire'], $attributs, auth()->user(), $m['achat'], (int) $m['depense_id'] ?: null),
                 TypeMouvement::Sortie => $stock->sortie($article, (float) $m['quantite'], (int) $m['chantier_id'], $attributs),
                 TypeMouvement::Ajustement => $stock->ajustement($article, (float) $m['quantite'], $attributs),
             };
@@ -130,6 +143,29 @@ class Stock extends Component
         }
         $this->modalMouvement = false;
         $this->succes('Mouvement de stock enregistré.');
+    }
+
+    public function ouvrirRattachement(int $id): void
+    {
+        $this->authorize('logistique.manage');
+        $this->resetValidation();
+        $this->rattachement = ['mouvement_id' => $id, 'depense_id' => ''];
+        $this->modalRattachement = true;
+    }
+
+    public function rattacher(StockService $stock): void
+    {
+        $this->authorize('logistique.manage');
+        $this->validate(['rattachement.depense_id' => 'required|integer'], [], ['rattachement.depense_id' => 'dépense']);
+        try {
+            $stock->rattacherAchat(MouvementStock::findOrFail($this->rattachement['mouvement_id']), (int) $this->rattachement['depense_id']);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->addError('rattachement.depense_id', $e->validator->errors()->first());
+
+            return;
+        }
+        $this->modalRattachement = false;
+        $this->succes('Entrée rattachée à son achat.');
     }
 
     public function render()
@@ -144,6 +180,8 @@ class Stock extends Component
             'valeurTotale' => (float) Article::selectRaw('COALESCE(SUM(stock_actuel * cout_moyen), 0) as v')->value('v'),
             'nbAlertes' => Article::sousMinimum()->count(),
             'derniers' => MouvementStock::with(['article', 'chantier'])->latest('date_mouvement')->latest('id')->limit(15)->get(),
+            'achats' => ($this->modalRattachement || ($this->modalMouvement && ($this->mouvement['achat'] ?? '') === 'existant'))
+                ? app(StockService::class)->achatsRattachables() : collect(),
             'listeArticles' => Article::orderBy('designation')->get(['id', 'designation', 'unite', 'stock_actuel']),
             'chantiers' => Chantier::visiblePour(auth()->user())->actifs()->orderBy('nom')->pluck('nom', 'id'),
             'fournisseurs' => Fournisseur::orderBy('nom')->pluck('nom', 'id'),

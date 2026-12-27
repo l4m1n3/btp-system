@@ -167,6 +167,7 @@ class ModeleDevis
             ['7. Pour ajouter des lignes, insérez-les au-dessus de « TOTAL GÉNÉRAL HT » et recopiez la formule de la colonne Montant.', false],
             ['8. Le total HT du fichier sert de contrôle : l\'application recalcule tout (quantité × prix unitaire) et signale les écarts.', false],
             ['9. Colonne « Qté réalisée » (facultative) : si vous la remplissez, l\'import propose de créer l\'attachement n°1 avec ces quantités.', false],
+            ['    Un même devis exécuté sur plusieurs sites : remplacez cette colonne par une colonne « Qté exécutée NomDuSite » par site.', false],
             ['10. Plusieurs ouvrages ou sites : copiez l\'onglet « Devis » (un onglet par ouvrage), en changeant le titre en ligne 3. À l\'import, cochez ceux à reprendre.', false],
             ['', false],
             ['Ensuite : Chantiers › votre chantier › onglet Devis › « Importer le devis (Excel) », déposez le fichier, vérifiez l\'aperçu et les totaux, puis importez.', true],

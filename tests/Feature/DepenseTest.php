@@ -35,15 +35,18 @@ it("soumet la dépense d'un chef de chantier à validation", function () {
         ->and($chantier->totalDepensesValidees())->toBe(0.0);
 });
 
-it('valide automatiquement la dépense saisie par le comptable', function () {
+it('ne valide jamais une dépense par celui qui l\'a saisie', function () {
     $comptable = utilisateur(Role::Comptable);
     $chantier = Chantier::factory()->create();
 
     $depense = app(DepenseService::class)->enregistrer(donneesDepense(['chantier_id' => $chantier->id]), $comptable);
 
-    expect($depense->statut)->toBe(StatutDepense::Validee)
-        ->and($depense->valide_par)->toBe($comptable->id)
-        ->and($chantier->totalDepensesValidees())->toBe(150000.0);
+    expect($depense->statut)->toBe(StatutDepense::EnAttente)
+        ->and(fn () => app(DepenseService::class)->valider($depense, $comptable))->toThrow(ValidationException::class);
+
+    $depense->update(['justificatif' => 'justificatifs/facture.pdf']);
+    app(DepenseService::class)->valider($depense, utilisateur(Role::Comptable));
+    expect($chantier->totalDepensesValidees())->toBe(150000.0);
 });
 
 it("refuse une dépense sur le chantier d'un autre chef", function () {
@@ -67,7 +70,7 @@ it('permet au comptable de valider ou rejeter depuis la liste', function () {
     $chef = utilisateur(Role::ChefChantier);
     $chantier = Chantier::factory()->create(['chef_chantier_id' => $chef->id]);
     $service = app(DepenseService::class);
-    $a = $service->enregistrer(donneesDepense(['chantier_id' => $chantier->id]), $chef);
+    $a = $service->enregistrer(donneesDepense(['chantier_id' => $chantier->id, 'montant' => 60000]), $chef);
     $b = $service->enregistrer(donneesDepense(['chantier_id' => $chantier->id, 'montant' => 50000]), $chef);
 
     Livewire::actingAs(utilisateur(Role::Comptable))->test(Index::class)

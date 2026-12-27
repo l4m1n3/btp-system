@@ -14,7 +14,7 @@
                 <x-btn size="sm" variant="secondary" wire:click="toutPresent(true)">Tous présents</x-btn>
                 <x-btn size="sm" variant="secondary" wire:click="toutPresent(false)">Tous absents</x-btn>
             </div>
-            @if ($dejaSaisi)<x-badge color="green" class="mb-2">Déjà saisi — modification</x-badge>@endif
+            @if ($cloturee)<x-badge color="red" class="mb-2">Paie clôturée — lecture seule</x-badge>@elseif ($dejaSaisi)<x-badge color="green" class="mb-2">Déjà saisi — modification</x-badge>@endif
         </div>
         <form wire:submit="enregistrer">
             <div class="overflow-x-auto">
@@ -38,7 +38,7 @@
             @if (count($lignes))
                 <div class="flex items-center justify-between border-t border-slate-100 p-3 text-sm">
                     <span class="text-slate-600">{{ collect($lignes)->where('present', true)->count() }} présent(s) / {{ count($lignes) }}</span>
-                    <x-btn type="submit">Enregistrer le pointage</x-btn>
+                    @unless ($cloturee)<x-btn type="submit">Enregistrer le pointage</x-btn>@endunless
                 </div>
             @endif
         </form>

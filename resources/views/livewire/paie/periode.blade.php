@@ -7,7 +7,7 @@
             @if ($bulletins->isNotEmpty())<x-btn variant="secondary" :href="route('pdf.journal-paie', $periode)" target="_blank">Journal de paie</x-btn>@endif
             @unless ($cloturee)
                 @can('paie.manage')<x-btn variant="navy" wire:click="generer" wire:loading.attr="disabled">{{ $bulletins->isEmpty() ? 'Générer les bulletins' : 'Recalculer' }}</x-btn>@endcan
-                @can('paie.cloturer')@if($bulletins->isNotEmpty())<x-btn variant="success" wire:click="cloturer" wire:confirm="Clôturer la paie ? Les bulletins ne seront plus modifiables et la masse salariale sera enregistrée en dépenses.">Clôturer</x-btn>@endif @endcan
+                @can('paie.cloturer')@if($bulletins->isNotEmpty())<x-btn variant="success" wire:click="cloturer" wire:confirm="{{ $periode->fin()->isFuture() ? 'Attention : le mois n\'est pas terminé, le pointage des jours restants ne pourra plus être saisi. ' : '' }}Clôturer la paie ? Les bulletins, le pointage et les congés du mois ne seront plus modifiables et la masse salariale sera enregistrée en dépenses.">Clôturer</x-btn>@endif @endcan
             @else
                 @if (auth()->user()->hasRole('admin'))<x-btn variant="secondary" wire:click="rouvrir" wire:confirm="Rouvrir cette période ? Les dépenses de salaires générées seront supprimées.">Rouvrir</x-btn>@endif
             @endunless
@@ -24,7 +24,11 @@
     @if ($cloturee)
         <p class="mb-4 rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-800">Clôturée le {{ $periode->cloturee_le?->format('d/m/Y à H:i') }}. Masse salariale imputée : {{ $parImputation->map(fn ($v, $k) => $k.' '.fcfa($v))->join(' · ') }}.</p>
     @else
-        <p class="mb-4 rounded-lg bg-slate-100 px-4 py-2 text-xs text-slate-600">Calcul : mensuels = base − 1/30 par jour d'absence non payée ; journaliers = jours pointés présents × taux. Heures sup majorées de {{ (config('btp.paie.majoration_heures_sup') - 1) * 100 }} %. Les primes et retenues ajoutées à la main sont conservées au recalcul.</p>
+        <p class="mb-4 rounded-lg bg-slate-100 px-4 py-2 text-xs text-slate-600">Calcul : mensuels = base − 1/30 par jour d'absence non payée ; journaliers = jours pointés présents × taux. Heures sup majorées de {{ (config('btp.paie.majoration_heures_sup') - 1) * 100 }} %. Les primes et retenues ajoutées à la main sont conservées au recalcul. Une embauche ou une fin de contrat dans le mois est proratisée. Le brut est réparti entre les chantiers selon les jours pointés.</p>
+        @if ($avertissements)
+            <div class="mb-4 space-y-1 rounded-lg bg-amber-50 px-4 py-2 text-xs text-amber-800">@foreach ($avertissements as $a)<p>⚠ {{ $a }}</p>@endforeach</div>
+        @endif
+        @if ($bulletins->isNotEmpty())<p class="mb-4 text-xs text-slate-600">Répartition prévue : {{ $parImputation->map(fn ($v, $k) => $k.' '.fcfa($v))->join(' · ') }}.</p>@endif
     @endif
 
     <x-card :padding="false">
@@ -35,7 +39,7 @@
                     @forelse ($bulletins as $b)
                         <tr wire:key="b{{ $b->id }}" @class(['bg-red-50' => $b->net_a_payer < 0])>
                             <td><span class="font-medium">{{ $b->employe->nom_complet }}</span><div class="text-xs text-slate-500">{{ $b->mode_remuneration->label() }}</div></td>
-                            <td class="text-xs">{{ $b->chantier?->nom ?? 'Siège' }}</td>
+                            <td class="text-xs">@foreach ($b->ventilation() as $v)<div>{{ $v['nom'] }}@if ($v['jours'] !== null)<span class="text-slate-500"> · {{ $v['jours'] }} j</span>@endif</div>@endforeach @if ($b->imputation_manuelle)<span class="text-amber-700">saisie à la main</span>@endif</td>
                             <td class="text-right tabular-nums">{{ (float) $b->jours_travailles }}@if($b->jours_absence > 0)<div class="text-xs text-red-600">−{{ (float) $b->jours_absence }} abs.</div>@endif</td>
                             <td class="text-right tabular-nums">{{ fcfa($b->salaire_du, false) }}</td>
                             <td class="text-right tabular-nums">{{ fcfa($b->montant_heures_sup, false) }}@if($b->heures_sup > 0)<div class="text-xs text-slate-500">{{ (float) $b->heures_sup }} h</div>@endif</td>
@@ -87,9 +91,21 @@
                     @error('ligne.libelle')<p class="text-xs text-red-600 sm:col-span-12">{{ $message }}</p>@enderror
                     @error('ligne.montant')<p class="text-xs text-red-600 sm:col-span-12">{{ $message }}</p>@enderror
                 </form>
-                <form wire:submit="changerImputation" class="mt-3 flex items-end gap-2">
-                    <x-field label="Imputation du coût" class="flex-1"><select wire:model="imputation.chantier_id" class="form-input"><option value="">Siège (dépense interne)</option>@foreach ($chantiers as $id => $nom)<option value="{{ $id }}">{{ $nom }}</option>@endforeach</select></x-field>
-                    <x-btn type="submit" variant="secondary">Changer</x-btn>
+                <form wire:submit="changerImputation" class="mt-4 space-y-2 border-t border-slate-100 pt-4">
+                    <p class="text-sm font-semibold text-slate-800">Répartition du coût <span class="font-normal text-slate-500">— {{ $bulletin->imputation_manuelle ? 'saisie à la main' : 'selon le pointage' }}</span></p>
+                    @foreach ($imputation as $i => $l)
+                        <div wire:key="imp{{ $i }}" class="flex items-center gap-2">
+                            <select wire:model="imputation.{{ $i }}.chantier_id" class="form-input flex-1" aria-label="Chantier"><option value="">Siège (dépense interne)</option>@foreach ($chantiers as $id => $nom)<option value="{{ $id }}">{{ $nom }}</option>@endforeach</select>
+                            <input type="number" step="0.5" min="0" wire:model="imputation.{{ $i }}.jours" class="form-input w-24 text-right" aria-label="Jours"> <span class="text-sm text-slate-500">j</span>
+                            @if (count($imputation) > 1)<x-btn size="sm" variant="danger-soft" wire:click="retirerImputation({{ $i }})" aria-label="Retirer">×</x-btn>@endif
+                        </div>
+                    @endforeach
+                    @foreach ($errors->get('imputation*') as $messages)@foreach ((array) $messages as $message)<p class="text-xs text-red-600">{{ $message }}</p>@endforeach @endforeach
+                    <div class="flex flex-wrap gap-2">
+                        <x-btn size="sm" variant="ghost" wire:click="ajouterImputation">+ Chantier</x-btn>
+                        <x-btn size="sm" type="submit" variant="secondary">Enregistrer la répartition</x-btn>
+                        @if ($bulletin->imputation_manuelle)<x-btn size="sm" variant="ghost" wire:click="revenirAuPointage">Revenir au pointage</x-btn>@endif
+                    </div>
                 </form>
             @endif
         @endif

@@ -9,11 +9,13 @@ use App\Enums\StatutDepense;
 use App\Enums\StatutEmploye;
 use App\Enums\StatutMarche;
 use App\Models\Article;
+use App\Models\Avenant;
 use App\Models\Chantier;
 use App\Models\Conge;
 use App\Models\Decompte;
 use App\Models\Depense;
 use App\Models\Employe;
+use App\Models\Encaissement;
 use App\Models\Marche;
 use App\Models\Materiel;
 use App\Models\Tache;
@@ -50,18 +52,21 @@ class TableauDeBordService
         $parStatut = Marche::selectRaw('statut, COUNT(*) as nb, COALESCE(SUM(montant_ht),0) as montant')
             ->groupBy('statut')->get()->keyBy(fn ($r) => $r->statut->value);
 
-        $enCours = Marche::with('decomptes')->whereIn('statut', [StatutMarche::EnCours, StatutMarche::Suspendu])->get();
+        $avenants = Avenant::signes()->join('marches', 'marches.id', '=', 'avenants.marche_id')
+            ->selectRaw('marches.statut as statut_marche, SUM(avenants.montant_ht) as total')->groupBy('marches.statut')->pluck('total', 'statut_marche');
+
+        $enCours = Marche::with(['decomptes', 'avenants'])->whereIn('statut', [StatutMarche::EnCours, StatutMarche::Suspendu])->get();
 
         return [
             'par_statut' => collect(StatutMarche::cases())->mapWithKeys(fn ($s) => [$s->value => [
                 'label' => $s->label(), 'color' => $s->color(),
                 'nb' => (int) ($parStatut[$s->value]->nb ?? 0),
-                'montant' => (float) ($parStatut[$s->value]->montant ?? 0),
+                'montant' => (float) ($parStatut[$s->value]->montant ?? 0) + (float) ($avenants[$s->value] ?? 0),
             ]])->all(),
             'carnet_commandes' => $enCours->sum(fn ($m) => $m->reste_a_realiser),
-            'encaisse_annee' => (float) Decompte::whereYear('date_paiement', now()->year)->sum('montant_paye'),
-            'a_encaisser' => (float) Decompte::whereIn('statut', ['soumis', 'valide'])->get()
-                ->sum(fn ($d) => (float) $d->montant_ht - (float) $d->montant_paye),
+            'encaisse_annee' => (float) Encaissement::whereYear('date_encaissement', now()->year)->sum('montant'),
+            'a_encaisser' => (float) Decompte::with('marche')->whereNotIn('statut', ['paye', 'rejete'])->get()
+                ->sum(fn ($d) => $d->reste_a_encaisser),
         ];
     }
 
@@ -155,6 +160,10 @@ class TableauDeBordService
                 ->whereBetween('date_fin_contrat', [now()->startOfDay(), now()->addDays($jours)])->count();
             if ($n) {
                 $alertes[] = ['niveau' => 'amber', 'texte' => "$n contrat(s) arrivent à échéance dans moins de $jours jours", 'lien' => route('employes.index')];
+            }
+            $n = Employe::where('statut', StatutEmploye::Actif)->whereDate('date_fin_contrat', '<', now())->count();
+            if ($n) {
+                $alertes[] = ['niveau' => 'red', 'texte' => "$n employé(s) actif(s) dont le contrat est terminé", 'lien' => route('employes.index')];
             }
             $n = Conge::where('statut', StatutConge::Demande)->count();
             if ($n) {

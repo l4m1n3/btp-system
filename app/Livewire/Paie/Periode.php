@@ -31,6 +31,12 @@ class Periode extends Component
         $this->periode = $periode;
     }
 
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
+    {
+        $this->authorize('paie.view');
+    }
+
     public function generer(PaieService $paie): void
     {
         $this->authorize('paie.manage');
@@ -42,7 +48,7 @@ class Periode extends Component
         $this->bulletinId = $id;
         $b = $this->bulletin();
         $this->ligne = ['type' => TypeLignePaie::Prime->value, 'libelle' => '', 'montant' => ''];
-        $this->imputation = ['chantier_id' => $b->chantier_id ?? ''];
+        $this->chargerImputation($b);
         $this->resetValidation();
         $this->modal = true;
     }
@@ -68,13 +74,49 @@ class Periode extends Component
         $this->executer(fn () => $paie->supprimerLigne($this->bulletin(), $ligneId));
     }
 
-    public function changerImputation(): void
+    public function changerImputation(PaieService $paie): void
     {
         $this->authorize('paie.manage');
-        abort_if($this->periode->estCloturee(), 422);
-        $this->validate(['imputation.chantier_id' => 'nullable|exists:chantiers,id']);
-        $this->bulletin()->update(['chantier_id' => $this->imputation['chantier_id'] ?: null]);
-        $this->succes('Imputation modifiée.');
+        $this->validate([
+            'imputation' => 'required|array|min:1',
+            'imputation.*.chantier_id' => 'nullable|distinct|exists:chantiers,id',
+            'imputation.*.jours' => 'required|numeric|gt:0|max:31',
+        ], ['imputation.*.chantier_id.distinct' => 'Chaque chantier ne doit apparaître qu\'une fois.'], ['imputation.*.jours' => 'jours', 'imputation.*.chantier_id' => 'chantier']);
+        if (collect($this->imputation)->filter(fn ($l) => ! $l['chantier_id'])->count() > 1) {
+            $this->addError('imputation', 'Le siège ne doit apparaître qu\'une fois.');
+
+            return;
+        }
+        $this->executer(function () use ($paie) {
+            $paie->imputer($this->bulletin(), array_map(fn ($l) => ['chantier_id' => (int) $l['chantier_id'] ?: null, 'jours' => (float) $l['jours']], array_values($this->imputation)));
+            $this->succes('Répartition enregistrée ; elle sera conservée aux recalculs.');
+        });
+    }
+
+    public function ajouterImputation(): void
+    {
+        $this->imputation[] = ['chantier_id' => '', 'jours' => ''];
+    }
+
+    public function retirerImputation(int $i): void
+    {
+        unset($this->imputation[$i]);
+        $this->imputation = array_values($this->imputation);
+    }
+
+    public function revenirAuPointage(PaieService $paie): void
+    {
+        $this->authorize('paie.manage');
+        $this->executer(function () use ($paie) {
+            $paie->revenirAuPointage($this->bulletin());
+            $this->chargerImputation($this->bulletin());
+            $this->succes('Répartition recalculée selon le pointage.');
+        });
+    }
+
+    private function chargerImputation(Bulletin $b): void
+    {
+        $this->imputation = $b->ventilation()->map(fn ($v) => ['chantier_id' => $v['chantier_id'] ?? '', 'jours' => $v['jours'] ?? 1])->all();
     }
 
     public function basculerPaye(int $id): void
@@ -105,7 +147,7 @@ class Periode extends Component
 
     private function bulletin(): Bulletin
     {
-        return $this->periode->bulletins()->with(['employe', 'lignes', 'avances'])->findOrFail($this->bulletinId);
+        return $this->periode->bulletins()->with(['employe', 'lignes', 'avances', 'chantier', 'imputations.chantier'])->findOrFail($this->bulletinId);
     }
 
     private function executer(callable $action): void
@@ -119,13 +161,14 @@ class Periode extends Component
 
     public function render()
     {
-        $bulletins = $this->periode->bulletins()->with(['employe', 'chantier'])->get()->sortBy(fn ($b) => $b->employe->nom);
+        $bulletins = $this->periode->bulletins()->with(['employe', 'chantier', 'imputations.chantier'])->get()->sortBy(fn ($b) => $b->employe->nom);
 
         return view('livewire.paie.periode', [
             'bulletins' => $bulletins,
             'bulletin' => $this->modal && $this->bulletinId ? $this->bulletin() : null,
             'chantiers' => \App\Models\Chantier::orderBy('nom')->pluck('nom', 'id'),
-            'parImputation' => $bulletins->groupBy(fn ($b) => $b->chantier?->nom ?? 'Siège (interne)')->map(fn ($g) => $g->sum(fn ($b) => (float) $b->salaire_brut)),
+            'parImputation' => $bulletins->flatMap(fn ($b) => $b->ventilation())->groupBy('nom')->map(fn ($g) => $g->sum('montant')),
+            'avertissements' => $this->periode->estCloturee() ? [] : app(PaieService::class)->avertissements($this->periode),
         ])->title('Paie '.$this->periode->libelle);
     }
 }

@@ -334,6 +334,9 @@
                                 </div>
                             </div>
                         </template>
+                        <template x-if="form === 'entree_stock'">
+                            <label class="flex items-start gap-2 rounded-lg border border-slate-200 p-3 text-sm"><input type="checkbox" x-model="f.creer_achat" class="mt-0.5 size-4 rounded border-slate-300 text-brand-600"> <span>Créer la dépense d'achat (à valider). Décochez si l'achat est déjà saisi dans Dépenses ou s'il n'y a pas d'achat.</span></label>
+                        </template>
                         <div class="grid grid-cols-2 gap-3">
                             <div><label class="form-label">Référence (bon)</label><input x-model="f.reference" class="form-input"></div>
                             <div><label class="form-label">Observation</label><input x-model="f.observation" class="form-input"></div>

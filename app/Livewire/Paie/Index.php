@@ -21,6 +21,12 @@ class Index extends Component
         $this->mois = now()->format('Y-m');
     }
 
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
+    {
+        $this->authorize('paie.view');
+    }
+
     public function ouvrir(PaieService $paie)
     {
         $this->authorize('paie.manage');

@@ -20,6 +20,12 @@ class EmployeShow extends Component
         $this->mois = $this->mois ?: now()->format('Y-m');
     }
 
+    /** mount() ne s'exécute qu'à l'ouverture : le droit est revérifié à chaque action. */
+    public function hydrate(): void
+    {
+        $this->authorize('rh.view');
+    }
+
     public function render()
     {
         $debut = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $this->mois.'-01')->startOfMonth();

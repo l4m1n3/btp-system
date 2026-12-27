@@ -27,6 +27,10 @@ class ImportDevis
             throw ValidationException::withMessages(['selection' => 'Ce chantier a déjà des attachements : le devis ne peut plus être remplacé.']);
         }
 
+        if ($chantier->devis?->avenantLignes()->exists()) {
+            throw ValidationException::withMessages(['selection' => 'Un avenant modifie ce devis : il ne peut plus être remplacé.']);
+        }
+
         return DB::transaction(function () use ($chantier, $selection, $auteur, $fichier, $creerAttachement) {
             $chantier->devis()->delete();
             $plusieurs = count($selection) > 1;
@@ -34,11 +38,13 @@ class ImportDevis
                 'intitule' => $plusieurs ? $chantier->nom : mb_strimwidth($selection[0]['bloc']['titre'] ?? $chantier->nom, 0, 250, '…'),
                 'fichier_source' => $fichier ? mb_strimwidth($fichier, 0, 250, '…') : null,
                 'total_fichier' => $plusieurs ? null : ($selection[0]['bloc']['total_fichier'] ?? null),
+                'taux_tva' => $chantier->marche?->taux_tva ?? 19,
                 'importe_par' => $auteur->id,
             ]);
 
             $ordre = 0;
             $realisees = [];
+            $sites = [];      // nom du site => id
             foreach ($selection as $choix) {
                 $bloc = $choix['bloc'];
                 $coef = max(1, (float) ($choix['coefficient'] ?? 1));
@@ -50,9 +56,12 @@ class ImportDevis
                         'type' => DevisLigne::TITRE,
                         'niveau' => 1,
                         'ordre' => ++$ordre,
-                        'designation' => mb_strimwidth(($bloc['titre'] ?? $bloc['feuille']) . ($coef > 1 ? ' (× ' . $this->format($coef) . ')' : ''), 0, 1000, '…'),
+                        'designation' => mb_strimwidth(($bloc['titre'] ?? $bloc['feuille']).($coef > 1 ? ' (× '.$this->format($coef).')' : ''), 0, 1000, '…'),
                     ]);
                     $decalage = 1;
+                }
+                foreach ($bloc['sites'] ?? [] as $nom) {
+                    $sites[$nom] ??= $devis->sites()->create(['nom' => $nom, 'ordre' => count($sites) + 1])->id;
                 }
                 $ids = []; // index de ligne dans le bloc => id créé
                 foreach ($bloc['lignes'] as $i => $l) {
@@ -71,7 +80,13 @@ class ImportDevis
                     ]);
                     $ids[$i] = $ligne->id;
                     if ($l['type'] === 'poste' && ($l['quantite_realisee'] ?? null) !== null) {
-                        $realisees[$ligne->id] = round($l['quantite_realisee'] * $coef, 3);
+                        $realisees[$ligne->id]['quantite_cumulee'] = round($l['quantite_realisee'] * $coef, 3);
+                    }
+                    foreach ($l['quantites_sites'] ?? [] as $nom => $qs) {
+                        $realisees[$ligne->id]['quantites_sites'][$sites[$nom]] = round($qs * $coef, 3);
+                    }
+                    if ($l['type'] === 'poste' && ($l['observation'] ?? null) !== null) {
+                        $realisees[$ligne->id]['observation'] = $l['observation'];
                     }
                 }
             }
@@ -81,13 +96,13 @@ class ImportDevis
                 $att = Attachement::create([
                     'chantier_id' => $chantier->id,
                     'numero' => 1,
-                    'date_attachement' => now()->toDateString(),
+                    'date_attachement' => $selection[0]['bloc']['date_attachement'] ?? now()->toDateString(),
                     'statut' => StatutAttachement::Brouillon,
                     'saisi_par' => $auteur->id,
                     'observations' => 'Quantités réalisées reprises du fichier importé.',
                 ]);
-                foreach ($realisees as $id => $q) {
-                    $att->lignes()->create(['devis_ligne_id' => $id, 'quantite_cumulee' => $q]);
+                foreach ($realisees as $id => $valeurs) {
+                    $att->lignes()->create(['devis_ligne_id' => $id] + $valeurs + ['quantite_cumulee' => 0]);
                 }
             }
 

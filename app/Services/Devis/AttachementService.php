@@ -27,35 +27,64 @@ class AttachementService
                 'numero' => ((int) $chantier->attachements()->max('numero')) + 1,
                 'date_attachement' => now()->toDateString(),
                 'controleur' => $dernier?->controleur,
+                'motif_depassement' => $dernier?->motif_depassement, // les quantités sont cumulées : le dépassement aussi
                 'statut' => StatutAttachement::Brouillon,
                 'saisi_par' => $auteur->id,
             ]);
             foreach ($dernier?->lignes ?? [] as $l) {
-                $att->lignes()->create(['devis_ligne_id' => $l->devis_ligne_id, 'quantite_cumulee' => $l->quantite_cumulee]);
+                // Les observations sont propres à chaque constat : elles ne sont pas reportées.
+                if ((float) $l->quantite_cumulee != 0.0 || CalculDevis::sommeSites($l->quantites_sites ?? [])) {
+                    $att->lignes()->create([
+                        'devis_ligne_id' => $l->devis_ligne_id,
+                        'quantite_cumulee' => $l->quantite_cumulee,
+                        'quantites_sites' => $l->quantites_sites,
+                    ]);
+                }
             }
 
             return $att;
         });
     }
 
-    /** @param array<int,mixed> $quantites devis_ligne_id => quantité cumulée saisie */
-    public function enregistrer(Attachement $att, array $quantites, array $entete): void
+    /**
+     * Le cumul saisi fait foi ; laissé vide, il vaut la somme des sites.
+     *
+     * @param  array<int,mixed>  $quantites  devis_ligne_id => quantité cumulée saisie
+     * @param  array<int,array<int,mixed>>|null  $parSite  devis_ligne_id => [devis_site_id => quantité] ; null = ne pas toucher
+     * @param  array<int,?string>|null  $observations  devis_ligne_id => remarque ; null = ne pas toucher
+     */
+    public function enregistrer(Attachement $att, array $quantites, array $entete, ?array $parSite = null, ?array $observations = null): void
     {
         $this->verifierModifiable($att);
-        $postes = $att->chantier->devis->postes()->pluck('id')->flip();
+        $devis = $att->chantier->devis;
+        $postes = $devis->postes()->pluck('id')->flip();
+        $sites = $devis->sites()->pluck('id')->flip();
 
-        DB::transaction(function () use ($att, $quantites, $entete, $postes) {
+        DB::transaction(function () use ($att, $quantites, $entete, $postes, $sites, $parSite, $observations) {
             $att->update($entete);
-            foreach ($quantites as $id => $q) {
+            $existantes = $att->lignes()->get()->keyBy('devis_ligne_id');
+            foreach (array_unique([...array_keys($quantites), ...array_keys($parSite ?? []), ...array_keys($observations ?? [])]) as $id) {
                 $id = (int) $id;
                 if (! isset($postes[$id])) {
                     continue;
                 }
-                $v = CalculDevis::nombre($q);
-                if ($v === null || $v == 0.0) {
-                    $att->lignes()->where('devis_ligne_id', $id)->delete();
-                } else {
-                    $att->lignes()->updateOrCreate(['devis_ligne_id' => $id], ['quantite_cumulee' => round($v, 3)]);
+                $ligne = $existantes[$id] ?? $att->lignes()->make(['devis_ligne_id' => $id]);
+                if ($parSite !== null) {
+                    $q = array_map(CalculDevis::nombre(...), array_intersect_key($parSite[$id] ?? [], $sites->all()));
+                    $ligne->quantites_sites = array_map(fn ($v) => round($v, 3), array_filter($q, fn ($v) => $v !== null)) ?: null;
+                }
+                if ($observations !== null) {
+                    $ligne->observation = trim((string) ($observations[$id] ?? '')) ?: null;
+                }
+                $somme = CalculDevis::sommeSites($ligne->quantites_sites ?? []);
+                if (array_key_exists($id, $quantites) || $parSite !== null) {
+                    $ligne->quantite_cumulee = round(CalculDevis::nombre($quantites[$id] ?? null) ?? $somme ?? 0, 3);
+                }
+                $vide = (float) $ligne->quantite_cumulee == 0.0 && ! $somme && $ligne->observation === null;
+                if (! $vide) {
+                    $ligne->save();
+                } elseif ($ligne->exists) {
+                    $ligne->delete();
                 }
             }
         });
@@ -68,14 +97,20 @@ class AttachementService
         if ($precedent && $att->date_attachement->lt($precedent->date_attachement)) {
             throw ValidationException::withMessages(['date_attachement' => "La date doit être postérieure à celle de l'attachement n°{$precedent->numero} (".$precedent->date_attachement->format('d/m/Y').').']);
         }
-        $calcul = $att->chantier->devis->calculer($att->quantites(), $precedent?->quantites() ?? []);
+        $devis = $att->chantier->devis->appliquerAvenants();
+        $calcul = $devis->calculer($att->quantites(), $precedent?->quantites() ?? []);
+        if ($calcul->depassementsFermes && mb_strlen(trim((string) $att->motif_depassement)) < 10) {
+            throw ValidationException::withMessages(['motif_depassement' => count($calcul->depassementsFermes).' poste(s) dépassent le devis : faites signer un avenant, ou indiquez le motif du dépassement (10 caractères minimum).']);
+        }
+        $avenants = $devis->avenantLignes()->whereHas('avenant', fn ($q) => $q->signes())->distinct()->pluck('avenant_id')->all();
 
-        DB::transaction(function () use ($att, $user, $calcul) {
+        DB::transaction(function () use ($att, $user, $calcul, $avenants) {
             $att->update([
                 'statut' => StatutAttachement::Valide,
                 'montant_cumule' => round($calcul->totalRealise, 2),
                 'montant_periode' => $calcul->totalPeriode(),
                 'avancement' => $calcul->avancement(),
+                'avenants_ids' => $avenants,
                 'valide_par' => $user->id,
                 'valide_le' => now(),
             ]);
@@ -92,8 +127,11 @@ class AttachementService
         if ($att->chantier->attachements()->where('numero', '>', $att->numero)->exists()) {
             throw ValidationException::withMessages(['statut' => 'Seul le dernier attachement peut être remis en brouillon.']);
         }
+        if ($decompte = $att->decompteActif()) {
+            throw ValidationException::withMessages(['statut' => "Le décompte n°{$decompte->numero} s'appuie sur cet attachement : supprimez-le ou rejetez-le d'abord."]);
+        }
         DB::transaction(function () use ($att) {
-            $att->update(['statut' => StatutAttachement::Brouillon, 'montant_cumule' => null, 'montant_periode' => null, 'avancement' => null, 'valide_par' => null, 'valide_le' => null]);
+            $att->update(['statut' => StatutAttachement::Brouillon, 'avenants_ids' => null, 'montant_cumule' => null, 'montant_periode' => null, 'avancement' => null, 'valide_par' => null, 'valide_le' => null]);
             $precedent = $att->precedent();
             $att->chantier->update(['avancement_attachement' => $precedent?->avancement]);
         });
@@ -102,6 +140,7 @@ class AttachementService
     public function supprimer(Attachement $att): void
     {
         $this->verifierModifiable($att);
+        $att->decomptes()->update(['attachement_id' => null]); // seuls des décomptes rejetés peuvent encore y être liés
         $att->delete();
     }
 
